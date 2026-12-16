@@ -119,14 +119,16 @@
 
         <h2 id="cek-perangkat">Cek Perangkat (ulangi kalau ganti drone atau RC)</h2>
         <p>Cek ini dijalankan sekali sebelum terbang dengan drone asli. Yang dicek ada dua: apakah <strong>stik RC tetap terbaca</strong> saat Virtual Stick menyala, dan apakah perintah <strong>maju</strong> benar-benar menggerakkan drone <strong>ke depan</strong>. Panelnya hanya ada di mode <strong>LIVE</strong>.</p>
+        <p>Tombol <strong>V-STICK</strong>, <strong>TAKE OFF</strong>, dan <strong>LAND</strong> ada di layar utama, jadi dialog perlu ditutup dulu setiap kali tombol itu dipakai.</p>
         <ol class="pp-steps">
-          <li><strong>Lepas baling-baling</strong>, lalu taruh drone di meja.</li>
-          <li>Tekan <strong>MASUK LIVE</strong>, buka <strong>Pengaturan</strong> (ikon kanan atas), lalu tekan <strong>CEK PERANGKAT</strong>.</li>
-          <li>Nyalakan <strong>V-STICK</strong> (tombol di kiri layar). Gerakkan keempat stik RC sampai mentok, satu per satu. Batangnya ikut bergerak, dan tanda ✓ muncul di setiap sumbu. Setelah keempatnya ✓, hasilnya berubah jadi <strong>Terbaca ✓</strong>.<br>
-            Kalau batangnya diam saja selama V-STICK menyala, tekan <strong>TANDAI TIDAK TERBACA</strong>.</li>
-          <li>Nyalakan <strong>DJI Simulator</strong> di Pengaturan, lalu tekan <strong>TAKE OFF</strong>. Di simulator, motor tidak berputar.</li>
-          <li>Pastikan follow mati dan V-STICK menyala, lalu tekan <strong>TES ARAH MAJU</strong>. Aplikasi mengirim maju 0,5 m/s selama 2 detik, lalu drone hover.</li>
-          <li>Catat hasilnya. Setelah itu tekan <strong>LAND</strong> dan matikan DJI Simulator.</li>
+          <li><strong>Lepas baling-baling</strong>, lalu taruh drone di meja. Nyalakan RC dan drone, lalu tekan <strong>MASUK LIVE</strong>.</li>
+          <li>Tekan <strong>V-STICK</strong> di kiri layar sampai menyala.</li>
+          <li>Buka <strong>Pengaturan</strong> (ikon kanan atas), lalu tekan <strong>CEK PERANGKAT</strong>. Gerakkan keempat stik RC sampai mentok, satu per satu. Batangnya ikut bergerak, dan tanda ✓ muncul di setiap sumbu. Setelah keempatnya ✓, hasilnya berubah jadi <strong>Terbaca ✓</strong>.<br>
+            Kalau batangnya diam saja, tekan <strong>TANDAI TIDAK TERBACA</strong>. Selesaikan dalam sekali buka: tanda ✓ dihapus setiap kali dialog dibuka lagi. Hasil yang sudah tersimpan tidak ikut terhapus.</li>
+          <li>Tutup dialog Cek Perangkat. Di Pengaturan, nyalakan <strong>DJI Simulator</strong> (langsung berlaku), lalu tutup Pengaturan.</li>
+          <li>Tekan <strong>TAKE OFF</strong>. Di simulator, motor tidak berputar. Pastikan <strong>V-STICK</strong> masih menyala dan follow mati.</li>
+          <li>Buka lagi <strong>Pengaturan → CEK PERANGKAT</strong>, lalu tekan <strong>TES ARAH MAJU</strong>. Aplikasi mengirim maju 0,5 m/s selama 2 detik, lalu drone hover. Hasilnya muncul di baris <strong>Tes terakhir</strong>.</li>
+          <li>Tutup dialog, tekan <strong>LAND</strong>, lalu matikan DJI Simulator di Pengaturan.</li>
         </ol>
         <div class="table-responsive">
           <table class="table">
@@ -136,11 +138,13 @@
               <tr><td><span class="pp-status s-bad">Tidak terbaca ✗</span></td><td>Selama Virtual Stick menyala, stik RC tidak sampai ke aplikasi. Fitur operator ikut mengemudi dan mode kejar akan dibatasi. Untuk mengambil alih, tetap pakai <strong>STOP</strong>.</td></tr>
               <tr><td><span class="pp-status s-ok">Maju = depan ✓</span></td><td>Arah maju benar. <strong>Izinkan maju / mundur</strong> aman dinyalakan.</td></tr>
               <tr><td><span class="pp-status s-bad">TERBALIK ✗</span></td><td>Perintah maju membuat drone mundur. Aplikasi menolak menyalakan maju/mundur sampai pemetaannya diperbaiki.</td></tr>
-              <tr><td><span class="pp-status s-warn">Hasil tidak jelas</span></td><td>Drone hampir tidak bergerak selama tes. Pastikan drone di simulator sedang terbang, lalu ulangi.</td></tr>
+              <tr><td><span class="pp-status s-bad">SUMBU TERTUKAR ✗</span></td><td>Perintah maju membuat drone bergeser ke samping. Aplikasi menolak menyalakan maju/mundur sampai pemetaannya diperbaiki.</td></tr>
+              <tr><td><span class="pp-status s-warn">Tidak jelas</span></td><td>Drone hampir tidak bergerak selama tes. Hasil lama tidak berubah. Pastikan drone di simulator sedang terbang, lalu ulangi.</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Hasilnya disimpan di HP. Tekan <strong>ULANGI</strong> untuk menghapusnya dan mengecek lagi, misalnya setelah ganti drone atau RC. Kalau V-STICK dimatikan atau dialog ditutup di tengah tes, tes dibatalkan dan drone hover.</p>
+        <p>Hasilnya disimpan di HP. <strong>ULANGI STIK</strong> hanya menghapus hasil stik. Hasil arah maju hanya berubah kalau ada tes baru yang hasilnya tegas, jadi hasil <strong>TERBALIK</strong> atau <strong>SUMBU TERTUKAR</strong> tidak bisa terhapus tanpa sengaja. Setelah ganti drone atau RC, ulangi cek stik dan jalankan <strong>TES ARAH MAJU</strong> lagi.</p>
+        <p>Kalau di tengah tes V-STICK mati, DJI Simulator mati, drone mendarat, atau dialog ditutup, tes dihentikan dan drone langsung hover. Hasil lama tidak berubah.</p>
 
         <h2 id="opsi">Pilihan perintah</h2>
         <div class="table-responsive">
