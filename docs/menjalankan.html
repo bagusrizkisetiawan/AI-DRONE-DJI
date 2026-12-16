@@ -114,8 +114,33 @@
         </ol>
         <div class="pp-note warn">
           <div class="pp-note-title"><i class="bi bi-exclamation-triangle"></i> Bawaannya: putar saja</div>
-          <p>Drone hanya <strong>berputar di tempat</strong>, tidak maju atau mundur. Maju/mundur bisa dinyalakan di Pengaturan lewat <strong>Izinkan maju / mundur</strong>. Tapi arah maju/mundur Virtual Stick belum dicek di drone asli, jadi coba dulu di DJI Simulator dengan baling-baling dilepas.</p>
+          <p>Drone hanya <strong>berputar di tempat</strong>, tidak maju atau mundur. Maju/mundur bisa dinyalakan di Pengaturan lewat <strong>Izinkan maju / mundur</strong>. Tapi arah maju/mundur Virtual Stick belum dicek di drone asli, jadi jalankan <a href="#cek-perangkat">Cek Perangkat</a> dulu.</p>
         </div>
+
+        <h2 id="cek-perangkat">Cek Perangkat (ulangi kalau ganti drone atau RC)</h2>
+        <p>Cek ini dijalankan sekali sebelum terbang dengan drone asli. Yang dicek ada dua: apakah <strong>stik RC tetap terbaca</strong> saat Virtual Stick menyala, dan apakah perintah <strong>maju</strong> benar-benar menggerakkan drone <strong>ke depan</strong>. Panelnya hanya ada di mode <strong>LIVE</strong>.</p>
+        <ol class="pp-steps">
+          <li><strong>Lepas baling-baling</strong>, lalu taruh drone di meja.</li>
+          <li>Tekan <strong>MASUK LIVE</strong>, buka <strong>Pengaturan</strong> (ikon kanan atas), lalu tekan <strong>CEK PERANGKAT</strong>.</li>
+          <li>Nyalakan <strong>V-STICK</strong> (tombol di kiri layar). Gerakkan keempat stik RC sampai mentok, satu per satu. Batangnya ikut bergerak, dan tanda ✓ muncul di setiap sumbu. Setelah keempatnya ✓, hasilnya berubah jadi <strong>Terbaca ✓</strong>.<br>
+            Kalau batangnya diam saja selama V-STICK menyala, tekan <strong>TANDAI TIDAK TERBACA</strong>.</li>
+          <li>Nyalakan <strong>DJI Simulator</strong> di Pengaturan, lalu tekan <strong>TAKE OFF</strong>. Di simulator, motor tidak berputar.</li>
+          <li>Pastikan follow mati dan V-STICK menyala, lalu tekan <strong>TES ARAH MAJU</strong>. Aplikasi mengirim maju 0,5 m/s selama 2 detik, lalu drone hover.</li>
+          <li>Catat hasilnya. Setelah itu tekan <strong>LAND</strong> dan matikan DJI Simulator.</li>
+        </ol>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Hasil</th><th>Artinya</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pp-status s-ok">Terbaca ✓</span></td><td>Stik RC tetap terbaca selama AI mengemudi. Operator nanti bisa ikut mengemudi saat follow berjalan (tahap berikutnya).</td></tr>
+              <tr><td><span class="pp-status s-bad">Tidak terbaca ✗</span></td><td>Selama Virtual Stick menyala, stik RC tidak sampai ke aplikasi. Fitur operator ikut mengemudi dan mode kejar akan dibatasi. Untuk mengambil alih, tetap pakai <strong>STOP</strong>.</td></tr>
+              <tr><td><span class="pp-status s-ok">Maju = depan ✓</span></td><td>Arah maju benar. <strong>Izinkan maju / mundur</strong> aman dinyalakan.</td></tr>
+              <tr><td><span class="pp-status s-bad">TERBALIK ✗</span></td><td>Perintah maju membuat drone mundur. Aplikasi menolak menyalakan maju/mundur sampai pemetaannya diperbaiki.</td></tr>
+              <tr><td><span class="pp-status s-warn">Hasil tidak jelas</span></td><td>Drone hampir tidak bergerak selama tes. Pastikan drone di simulator sedang terbang, lalu ulangi.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Hasilnya disimpan di HP. Tekan <strong>ULANGI</strong> untuk menghapusnya dan mengecek lagi, misalnya setelah ganti drone atau RC. Kalau V-STICK dimatikan atau dialog ditutup di tengah tes, tes dibatalkan dan drone hover.</p>
 
         <h2 id="opsi">Pilihan perintah</h2>
         <div class="table-responsive">
