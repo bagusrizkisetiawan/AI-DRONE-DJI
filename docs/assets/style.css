@@ -1,0 +1,500 @@
+/* Dokumentasi PERISAI PILOT — gaya di atas Bootstrap 5 (mode gelap).
+   Warna diambil dari design system aplikasi (PerisaiColors). */
+
+:root,
+[data-bs-theme="dark"] {
+  --pp-bg: #070c28;
+  --pp-surface: #0b1838;
+  --pp-surface-2: #041f44;
+  --pp-border: rgba(2, 216, 250, 0.22);
+  --pp-primary: #02d8fa;
+  --pp-success: #25ff84;
+  --pp-warning: #ffc639;
+  --pp-danger: #ff4b4b;
+  --pp-text: #e6fbff;
+  --pp-muted: #9fb7c9;
+
+  --bs-body-bg: var(--pp-bg);
+  --bs-body-color: var(--pp-text);
+  --bs-secondary-color: var(--pp-muted);
+  --bs-border-color: var(--pp-border);
+  --bs-link-color: var(--pp-primary);
+  --bs-link-color-rgb: 2, 216, 250;
+  --bs-link-hover-color: #7debff;
+  --bs-link-hover-color-rgb: 125, 235, 255;
+  --bs-primary: var(--pp-primary);
+  --bs-primary-rgb: 2, 216, 250;
+  --bs-success-rgb: 37, 255, 132;
+  --bs-warning-rgb: 255, 198, 57;
+  --bs-danger-rgb: 255, 75, 75;
+  --bs-code-color: #7debff;
+  --bs-body-font-size: 1rem;
+  --bs-body-line-height: 1.7;
+}
+
+body {
+  background:
+    radial-gradient(1200px 500px at 85% -10%, rgba(2, 216, 250, 0.08), transparent 60%),
+    var(--pp-bg);
+  min-height: 100vh;
+}
+
+.font-hud {
+  font-family: "Orbitron", system-ui, sans-serif;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- Navigasi ---------- */
+
+.pp-topbar {
+  background: rgba(7, 12, 40, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--pp-border);
+}
+
+.pp-brand {
+  color: var(--pp-text);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.pp-brand .bi {
+  color: var(--pp-primary);
+}
+
+.pp-sidebar {
+  position: sticky;
+  top: 4.5rem;
+  max-height: calc(100vh - 5.5rem);
+  overflow-y: auto;
+}
+
+.pp-nav-group {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--pp-muted);
+  margin: 1.1rem 0 0.35rem 0.75rem;
+}
+
+.pp-nav-link {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.42rem 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--pp-text);
+  text-decoration: none;
+  font-size: 0.95rem;
+}
+
+.pp-nav-link:hover {
+  background: rgba(2, 216, 250, 0.08);
+  color: var(--pp-text);
+}
+
+.pp-nav-link.active {
+  background: rgba(2, 216, 250, 0.16);
+  color: var(--pp-primary);
+  font-weight: 600;
+}
+
+.pp-nav-link .bi {
+  width: 1.1rem;
+  text-align: center;
+  color: var(--pp-primary);
+}
+
+.pp-toc {
+  position: sticky;
+  top: 4.5rem;
+  font-size: 0.88rem;
+}
+
+.pp-toc a {
+  display: block;
+  padding: 0.2rem 0 0.2rem 0.75rem;
+  border-left: 2px solid var(--pp-border);
+  color: var(--pp-muted);
+  text-decoration: none;
+}
+
+.pp-toc a:hover {
+  color: var(--pp-primary);
+  border-left-color: var(--pp-primary);
+}
+
+/* ---------- Konten ---------- */
+
+main h1 {
+  font-family: "Orbitron", system-ui, sans-serif;
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  letter-spacing: 0.03em;
+}
+
+main h2 {
+  margin-top: 2.6rem;
+  padding-top: 0.6rem;
+  font-size: 1.45rem;
+  scroll-margin-top: 5rem;
+  border-top: 1px solid var(--pp-border);
+}
+
+main h3 {
+  margin-top: 1.6rem;
+  font-size: 1.15rem;
+  color: var(--pp-primary);
+  scroll-margin-top: 5rem;
+}
+
+.lead {
+  color: var(--pp-muted);
+}
+
+.pp-card {
+  background: var(--pp-surface);
+  border: 1px solid var(--pp-border);
+  border-radius: 0.9rem;
+}
+
+.pp-card-link {
+  display: block;
+  height: 100%;
+  padding: 1.1rem 1.2rem;
+  color: var(--pp-text);
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.pp-card-link:hover {
+  border-color: var(--pp-primary);
+  color: var(--pp-text);
+  transform: translateY(-2px);
+}
+
+.pp-card-link .bi {
+  font-size: 1.6rem;
+  color: var(--pp-primary);
+}
+
+/* Kotak catatan: "Intinya", "Hati-hati", "Contoh" */
+.pp-note {
+  border-left: 4px solid var(--pp-primary);
+  background: rgba(2, 216, 250, 0.07);
+  border-radius: 0 0.6rem 0.6rem 0;
+  padding: 0.85rem 1.1rem;
+  margin: 1.2rem 0;
+}
+
+.pp-note.warn {
+  border-left-color: var(--pp-warning);
+  background: rgba(255, 198, 57, 0.08);
+}
+
+.pp-note.danger {
+  border-left-color: var(--pp-danger);
+  background: rgba(255, 75, 75, 0.08);
+}
+
+.pp-note.ok {
+  border-left-color: var(--pp-success);
+  background: rgba(37, 255, 132, 0.06);
+}
+
+.pp-note > :last-child {
+  margin-bottom: 0;
+}
+
+.pp-note-title {
+  font-weight: 700;
+  margin-bottom: 0.3rem;
+}
+
+/* Kode */
+pre {
+  position: relative;
+  background: #040822;
+  border: 1px solid var(--pp-border);
+  border-radius: 0.6rem;
+  padding: 1rem 1.1rem;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: #d8f6ff;
+}
+
+pre .pp-copy {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  font-size: 0.75rem;
+  padding: 0.1rem 0.5rem;
+  opacity: 0.75;
+}
+
+pre:hover .pp-copy {
+  opacity: 1;
+}
+
+code {
+  font-size: 0.88em;
+}
+
+.pp-formula {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--pp-surface-2);
+  border: 1px dashed var(--pp-border);
+  border-radius: 0.6rem;
+  padding: 0.8rem 1rem;
+  margin: 1rem 0;
+  font-size: 0.95rem;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+/* Tabel */
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-border-color: var(--pp-border);
+  font-size: 0.93rem;
+}
+
+.table thead th {
+  color: var(--pp-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- Diagram alur (tanpa gambar) ---------- */
+
+.pp-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin: 1.2rem 0;
+}
+
+.pp-flow-step {
+  flex: 1 1 0;
+  min-width: 92px;
+  background: var(--pp-surface);
+  border: 1px solid var(--pp-border);
+  border-radius: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.pp-flow-step .bi {
+  display: block;
+  font-size: 1.5rem;
+  color: var(--pp-primary);
+  margin-bottom: 0.2rem;
+}
+
+.pp-flow-step strong {
+  display: block;
+}
+
+.pp-flow-step small {
+  color: var(--pp-muted);
+}
+
+.pp-flow-step.laptop {
+  border-color: rgba(255, 198, 57, 0.55);
+}
+
+.pp-flow-step.laptop .bi {
+  color: var(--pp-warning);
+}
+
+.pp-flow-step.safe {
+  border-color: rgba(37, 255, 132, 0.5);
+}
+
+.pp-flow-step.safe .bi {
+  color: var(--pp-success);
+}
+
+.pp-flow-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  color: var(--pp-primary);
+  font-size: 1.3rem;
+}
+
+@media (max-width: 767.98px) {
+  .pp-flow {
+    flex-direction: column;
+  }
+
+  .pp-flow-step {
+    flex: none;
+    padding: 0.5rem 0.8rem;
+  }
+
+  .pp-flow-arrow {
+    justify-content: center;
+    transform: rotate(90deg);
+  }
+}
+
+/* Langkah bernomor */
+.pp-steps {
+  counter-reset: step;
+  list-style: none;
+  padding-left: 0;
+}
+
+.pp-steps > li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 2.8rem;
+  margin-bottom: 1rem;
+}
+
+.pp-steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 1px solid var(--pp-primary);
+  color: var(--pp-primary);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Lencana status aplikasi */
+.pp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: "Orbitron", system-ui, sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.pp-status::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pp-status.s-ok { color: var(--pp-success); }
+.pp-status.s-info { color: var(--pp-primary); }
+.pp-status.s-warn { color: var(--pp-warning); }
+.pp-status.s-bad { color: var(--pp-danger); }
+.pp-status.s-idle { color: var(--pp-muted); }
+
+/* ---------- Kalkulator AI ---------- */
+
+.pp-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(#3b6fb3 0%, #8fb9e6 42%, #2f4f2f 42%, #253e25 100%);
+  border: 1px solid var(--pp-border);
+  border-radius: 0.6rem;
+  overflow: hidden;
+}
+
+.pp-frame .center-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 1px dashed rgba(255, 255, 255, 0.6);
+}
+
+.pp-frame .deadzone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(37, 255, 132, 0.14);
+  border-left: 1px solid rgba(37, 255, 132, 0.5);
+  border-right: 1px solid rgba(37, 255, 132, 0.5);
+}
+
+.pp-frame .target {
+  position: absolute;
+  border: 2px solid var(--pp-success);
+  border-radius: 3px;
+  background: rgba(37, 255, 132, 0.12);
+}
+
+.pp-frame .target-label {
+  position: absolute;
+  transform: translateY(-100%);
+  background: var(--pp-success);
+  color: #04131f;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0 0.35rem;
+  white-space: nowrap;
+}
+
+.pp-frame .desired {
+  position: absolute;
+  border: 1px dashed rgba(255, 198, 57, 0.8);
+  border-radius: 3px;
+}
+
+.pp-readout {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9rem;
+}
+
+.pp-readout .value {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--pp-primary);
+}
+
+.form-range::-webkit-slider-thumb {
+  background: var(--pp-primary);
+}
+
+.form-range::-moz-range-thumb {
+  background: var(--pp-primary);
+}
+
+/* Navigasi bawah halaman */
+.pp-pager a {
+  display: block;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--pp-border);
+  border-radius: 0.7rem;
+  text-decoration: none;
+  color: var(--pp-text);
+  height: 100%;
+}
+
+.pp-pager a:hover {
+  border-color: var(--pp-primary);
+}
+
+.pp-pager small {
+  color: var(--pp-muted);
+}
+
+footer.pp-footer {
+  color: var(--pp-muted);
+  font-size: 0.85rem;
+  border-top: 1px solid var(--pp-border);
+}
+
+/* Menu lipat (HP) mengikuti warna latar PERISAI. */
+.offcanvas.text-bg-dark {
+  background-color: var(--pp-bg) !important;
+  border-right: 1px solid var(--pp-border);
+}

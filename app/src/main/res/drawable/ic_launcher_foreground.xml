@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reticle penjejak + drone quad: identitas PERISAI PILOT. Viewport 108 (adaptive icon). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- sudut reticle -->
+    <path android:strokeColor="#02D8FA" android:strokeWidth="3" android:strokeLineCap="square"
+        android:pathData="M30,40 L30,30 L40,30 M68,30 L78,30 L78,40 M78,68 L78,78 L68,78 M40,78 L30,78 L30,68" />
+    <!-- lengan drone -->
+    <path android:strokeColor="#E6FBFF" android:strokeWidth="3"
+        android:pathData="M44,44 L64,64 M64,44 L44,64" />
+    <!-- rotor -->
+    <path android:fillColor="#02D8FA" android:pathData="M44,44m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#02D8FA" android:pathData="M64,44m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#02D8FA" android:pathData="M44,64m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#02D8FA" android:pathData="M64,64m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <!-- badan -->
+    <path android:fillColor="#25FF84" android:pathData="M54,54m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+</vector>

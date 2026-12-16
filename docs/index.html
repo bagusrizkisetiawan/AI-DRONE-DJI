@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="id" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beranda · Dokumentasi PERISAI PILOT</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+  <link href="assets/style.css" rel="stylesheet">
+</head>
+<body data-page="index">
+  <div id="topbar"></div>
+  <div class="container-xxl">
+    <div class="row">
+      <aside id="sidebar" class="col-lg-3 col-xl-2 d-none d-lg-block"></aside>
+      <main class="col-lg-9 col-xl-8 py-4 px-lg-4">
+
+        <p class="text-info mb-1 small font-hud">DOKUMENTASI</p>
+        <h1>PERISAI PILOT</h1>
+        <p class="lead">AI yang membuat drone DJI <strong>mengikuti satu orang</strong>. Operator mengetuk orangnya di HP. AI di laptop lalu menghitung arah putar drone supaya orang itu selalu berada di tengah kamera.</p>
+
+        <div class="pp-note ok">
+          <div class="pp-note-title"><i class="bi bi-lightbulb"></i> Dalam satu kalimat</div>
+          <p>Kamera drone mengirim video ke HP, HP meneruskannya ke laptop, <strong>YOLO</strong> di laptop menemukan orang, <strong>rumus</strong> menghitung "putar kanan sekian derajat", HP <strong>memeriksa</strong> apakah perintah itu aman, lalu drone <strong>bergerak</strong>. Semua ini diulang sekitar 15 kali setiap detik.</p>
+        </div>
+
+        <div class="pp-flow">
+          <div class="pp-flow-step"><i class="bi bi-camera-video"></i><strong>Kamera drone</strong><small>video</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step"><i class="bi bi-phone"></i><strong>HP</strong><small>siaran RTSP</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step laptop"><i class="bi bi-laptop"></i><strong>Laptop</strong><small>YOLO + rumus</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step safe"><i class="bi bi-shield-check"></i><strong>HP</strong><small>periksa perintah</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step"><i class="bi bi-airplane"></i><strong>Drone</strong><small>berputar mengikuti</small></div>
+        </div>
+
+        <h2 id="isi">Isi dokumentasi</h2>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <a class="pp-card pp-card-link p-3 h-100 d-block" href="menjalankan.html">
+              <i class="bi bi-play-circle"></i>
+              <h3 class="h6 mt-2 text-light">1. Cara Menjalankan</h3>
+              <p class="small mb-0 text-secondary">Siapkan HP, sambungkan ke laptop, jalankan AI, lalu mulai follow. Ditambah solusi untuk masalah yang sering muncul.</p>
+            </a>
+          </div>
+          <div class="col-md-6">
+            <a class="pp-card pp-card-link p-3 h-100 d-block" href="model.html">
+              <i class="bi bi-cpu"></i>
+              <h3 class="h6 mt-2 text-light">2. Model AI</h3>
+              <p class="small mb-0 text-secondary">YOLO11n: apa itu, cara kerjanya untuk setiap gambar, arti label <code>#3 85%</code>, dan cara menggantinya.</p>
+            </a>
+          </div>
+          <div class="col-md-6">
+            <a class="pp-card pp-card-link p-3 h-100 d-block" href="perhitungan-ai.html">
+              <i class="bi bi-calculator"></i>
+              <h3 class="h6 mt-2 text-light">3. Perhitungan AI</h3>
+              <p class="small mb-0 text-secondary">Tracker, rumus putar dan maju lengkap dengan contoh angka, dan kalkulator interaktif.</p>
+            </a>
+          </div>
+          <div class="col-md-6">
+            <a class="pp-card pp-card-link p-3 h-100 d-block" href="alur.html">
+              <i class="bi bi-diagram-3"></i>
+              <h3 class="h6 mt-2 text-light">4. Alur Aplikasi ke AI</h3>
+              <p class="small mb-0 text-secondary">Jalur video dan perintah antara HP dan laptop, isi setiap pesan, dan pemeriksaan sebelum drone bergerak.</p>
+            </a>
+          </div>
+        </div>
+
+        <h2 id="cepat">Ringkasan cepat</h2>
+        <p>Di HP: buka PERISAI PILOT, masuk <strong>LIVE</strong> atau <strong>SIMULASI</strong>, lalu pilih <strong>LAPTOP</strong>. Setelah itu, di laptop:</p>
+<pre><code>A=~/Library/Android/sdk/platform-tools/adb; $A forward tcp:18765 tcp:8765 && $A forward tcp:18554 tcp:8554</code></pre>
+<pre><code>cd ai_laptop && .venv/bin/python pilot_ai.py --app 127.0.0.1 --ws-port 18765 --rtsp-port 18554 --token TOKEN_DARI_HP</code></pre>
+        <p>Penjelasan lengkap setiap langkah ada di <a href="menjalankan.html">Cara Menjalankan</a>.</p>
+
+        <div id="pager"></div>
+      </main>
+      <aside id="toc" class="col-xl-2 d-none d-xl-block"></aside>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/docs.js"></script>
+</body>
+</html>

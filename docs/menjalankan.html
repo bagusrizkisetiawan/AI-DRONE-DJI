@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cara Menjalankan · Dokumentasi PERISAI PILOT</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+  <link href="assets/style.css" rel="stylesheet">
+</head>
+<body data-page="menjalankan">
+  <div id="topbar"></div>
+  <div class="container-xxl">
+    <div class="row">
+      <aside id="sidebar" class="col-lg-3 col-xl-2 d-none d-lg-block"></aside>
+      <main class="col-lg-9 col-xl-8 py-4 px-lg-4">
+
+        <h1>Cara Menjalankan</h1>
+        <p class="lead">Langkah dari nol sampai drone mengikuti orang, dengan AI berjalan di laptop.</p>
+
+        <div class="pp-note">
+          <div class="pp-note-title"><i class="bi bi-box-seam"></i> Yang dibutuhkan</div>
+          <ul class="mb-0">
+            <li>HP Android yang sudah terpasang <strong>PERISAI PILOT</strong>.</li>
+            <li>Remote (RC) dan drone DJI. Kalau belum ada, pakai mode <strong>Simulasi</strong> di aplikasi.</li>
+            <li>Laptop dengan folder proyek <code>AI DRONE CONTROL</code>. Program AI-nya ada di folder <code>ai_laptop</code>.</li>
+            <li>Kabel USB untuk menyambungkan HP ke laptop (disarankan).</li>
+          </ul>
+        </div>
+
+        <h2 id="pasang">0. Pasang program AI (sekali saja)</h2>
+        <p>Lewati langkah ini kalau folder <code>ai_laptop/.venv</code> sudah ada. Buka Terminal, lalu dari folder <code>ai_laptop</code> jalankan:</p>
+<pre><code>python3 -m venv .venv && .venv/bin/pip install -r requirements.txt</code></pre>
+        <p>Ukurannya sekitar 1 GB karena PyTorch ikut terpasang. File model <code>yolo11n.pt</code> diunduh otomatis saat program pertama kali dijalankan.</p>
+
+        <h2 id="hp">1. Siapkan HP</h2>
+        <ol class="pp-steps">
+          <li>Buka <strong>PERISAI PILOT</strong>.</li>
+          <li>
+            <strong>Dengan drone asli:</strong> nyalakan RC dan drone, sambungkan HP ke RC, pastikan saklar mode RC di posisi <strong>N</strong>, lalu tekan <strong>SIAPKAN SDK</strong> dan <strong>MASUK LIVE</strong>.<br>
+            <strong>Tanpa drone:</strong> tekan <strong>MASUK SIMULASI</strong>.
+          </li>
+          <li>Di panel <strong>AI ASSISTANT</strong>, pilih <strong>LAPTOP</strong>. Siaran video dan server perintah langsung menyala.</li>
+          <li>Lihat <strong>token</strong> di kartu <strong>AI LAPTOP</strong>, misalnya <code>K7QX2M</code>. Token ini dipakai di langkah 3.</li>
+        </ol>
+
+        <h2 id="jalur">2. Buka jalur laptop ↔ HP</h2>
+        <p>Laptop perlu menjangkau dua port di HP: <strong>8765</strong> untuk perintah dan <strong>8554</strong> untuk video. Pilih salah satu cara:</p>
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>Cara</th><th>Kapan dipakai</th><th>Yang perlu dilakukan</th></tr></thead>
+            <tbody>
+              <tr><td><span class="badge text-bg-info">Kabel / ADB</span><br><small class="text-secondary">disarankan</small></td><td>HP dan laptop beda jaringan, atau WiFi-nya tidak stabil</td><td>Jalankan perintah <code>adb forward</code> di bawah</td></tr>
+              <tr><td><span class="badge text-bg-secondary">WiFi yang sama</span></td><td>HP dan laptop di jaringan WiFi yang sama</td><td>Tidak perlu apa-apa. Pakai IP HP yang tampil di kartu AI LAPTOP</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Untuk cara ADB, teruskan kedua port ke laptop. Port 18765 dan 18554 di laptop akan menuju 8765 dan 8554 di HP:</p>
+<pre><code>A=~/Library/Android/sdk/platform-tools/adb; $A forward tcp:18765 tcp:8765 && $A forward tcp:18554 tcp:8554</code></pre>
+        <div class="pp-note warn">
+          <div class="pp-note-title"><i class="bi bi-arrow-repeat"></i> Ulangi setiap HP tersambung ulang</div>
+          <p>Penerusan port hilang setiap kali HP tersambung ulang ke laptop, misalnya kabel dicabut atau wireless debugging putus-sambung. Kalau AI di laptop sudah berjalan, cukup jalankan lagi perintah di atas. AI akan menyambung lagi sendiri dalam 2 detik.</p>
+        </div>
+
+        <h2 id="jalankan">3. Jalankan AI di laptop</h2>
+        <p>Masuk ke folder <code>ai_laptop</code>:</p>
+<pre><code>cd "/Users/bagusrizki/SOLUSI TIGA BERSAMA/Product PERISAI/AI DRONE CONTROL/ai_laptop"</code></pre>
+        <p><strong>Lewat ADB</strong> (dari langkah 2). Ganti <code>K7QX2M</code> dengan token di HP-mu:</p>
+<pre><code>.venv/bin/python pilot_ai.py --app 127.0.0.1 --ws-port 18765 --rtsp-port 18554 --token K7QX2M</code></pre>
+        <p><strong>Lewat WiFi yang sama.</strong> Ganti IP dan token dengan yang tampil di kartu AI LAPTOP:</p>
+<pre><code>.venv/bin/python pilot_ai.py --app 192.168.1.20 --token K7QX2M</code></pre>
+        <div class="pp-note danger">
+          <div class="pp-note-title"><i class="bi bi-exclamation-octagon"></i> Jangan mengetik tanda &lt; &gt;</div>
+          <p>Kalau di petunjuk tertulis <code>&lt;TOKEN&gt;</code>, ganti seluruhnya dengan nilai asli, misalnya <code>K7QX2M</code>. Di Terminal, tanda <code>&lt;</code> dan <code>&gt;</code> punya arti lain, sehingga muncul error <code>parse error</code>.</p>
+        </div>
+
+        <h2 id="cek">4. Pastikan sudah tersambung</h2>
+        <p>Di Terminal laptop, log-nya berurutan seperti ini:</p>
+<pre><code>[ai] memuat model yolo11n.pt…
+[ai] model siap di mps
+[app] tersambung ke ws://127.0.0.1:18765/pilot
+[video] tersambung ke rtsp://perisai:perisai@127.0.0.1:18554/streaming/live/1
+[ai] app=OK video=OK deteksi=14.2fps orang=2 kunci=- none     yaw=  +0.0 maju=+0.00</code></pre>
+        <p>Baris terakhir dicetak setiap detik:</p>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Bagian</th><th>Arti</th></tr></thead>
+            <tbody>
+              <tr><td><code>app=OK</code></td><td>Tersambung ke aplikasi (jalur perintah)</td></tr>
+              <tr><td><code>video=OK</code></td><td>Video dari HP masuk dan umurnya di bawah 1 detik</td></tr>
+              <tr><td><code>deteksi=14.2fps</code></td><td>Berapa gambar per detik yang diperiksa YOLO</td></tr>
+              <tr><td><code>orang=2</code></td><td>Jumlah orang yang terlihat sekarang</td></tr>
+              <tr><td><code>kunci=-</code></td><td>Nomor orang yang dikunci (<code>-</code> = belum ada)</td></tr>
+              <tr><td><code>none</code> / <code>tracking</code> / <code>lost</code> / <code>stale</code></td><td>Belum mengunci / target terlihat / target hilang / video macet</td></tr>
+              <tr><td><code>yaw</code>, <code>maju</code></td><td>Perintah yang sedang dikirim (°/detik dan m/detik)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Di HP, tanda-tandanya:</p>
+        <ul>
+          <li>Kartu <strong>AI LAPTOP</strong> menampilkan <span class="pp-status s-ok">TERSAMBUNG</span>.</li>
+          <li>Kotak orang muncul di video dengan label seperti <code>#3 85%</code>. Artinya: orang nomor 3, dengan keyakinan YOLO 85%.</li>
+          <li><strong>PERINTAH</strong> sekitar 14–15 Hz dan <strong>UMUR</strong> di bawah 100 ms.</li>
+        </ul>
+        <p>Di laptop juga terbuka jendela video. Di jendela itu, <strong>klik</strong> orang untuk mengunci, tekan <strong>U</strong> untuk melepas kunci, dan <strong>Q</strong> untuk keluar.</p>
+
+        <h2 id="follow">5. Mulai follow</h2>
+        <ol class="pp-steps">
+          <li>Tekan <strong>TAKE OFF</strong>. Drone naik lalu hover.</li>
+          <li><strong>Ketuk orang</strong> di video HP, atau klik orangnya di jendela laptop. Status berubah jadi <span class="pp-status s-warn">TERKUNCI</span>.</li>
+          <li>Tekan <strong>MULAI FOLLOW</strong>. Status berubah jadi <span class="pp-status s-ok">MENGIKUTI</span>, dan drone berputar menghadap orang itu.</li>
+          <li>Untuk berhenti, tekan tombol merah <strong>STOP · HOVER · RC</strong>. Follow mati dan drone langsung hover.</li>
+        </ol>
+        <div class="pp-note warn">
+          <div class="pp-note-title"><i class="bi bi-exclamation-triangle"></i> Bawaannya: putar saja</div>
+          <p>Drone hanya <strong>berputar di tempat</strong>, tidak maju atau mundur. Maju/mundur bisa dinyalakan di Pengaturan lewat <strong>Izinkan maju / mundur</strong>. Tapi arah maju/mundur Virtual Stick belum dicek di drone asli, jadi coba dulu di DJI Simulator dengan baling-baling dilepas.</p>
+        </div>
+
+        <h2 id="opsi">Pilihan perintah</h2>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Opsi</th><th>Bawaan</th><th>Arti</th></tr></thead>
+            <tbody>
+              <tr><td><code>--app</code></td><td>wajib</td><td>Alamat HP: IP HP, atau <code>127.0.0.1</code> kalau lewat ADB</td></tr>
+              <tr><td><code>--token</code></td><td>wajib</td><td>Token dari kartu AI LAPTOP</td></tr>
+              <tr><td><code>--ws-port</code></td><td>8765</td><td>Port perintah. Lewat ADB: <code>18765</code></td></tr>
+              <tr><td><code>--rtsp-port</code></td><td>dari aplikasi</td><td>Port video. Lewat ADB: <code>18554</code></td></tr>
+              <tr><td><code>--model</code></td><td>yolo11n.pt</td><td>Model YOLO. Lihat <a href="model.html">Model AI</a></td></tr>
+              <tr><td><code>--conf</code></td><td>0.35</td><td>Batas keyakinan: kotak di bawah angka ini dibuang</td></tr>
+              <tr><td><code>--imgsz</code></td><td>640</td><td>Ukuran gambar yang dimasukkan ke YOLO</td></tr>
+              <tr><td><code>--device</code></td><td>otomatis</td><td><code>mps</code> (GPU Mac), <code>cuda:0</code> (NVIDIA), atau <code>cpu</code></td></tr>
+              <tr><td><code>--rate</code></td><td>15</td><td>Berapa kali per detik perintah dikirim (dibatasi 5–25)</td></tr>
+              <tr><td><code>--no-window</code></td><td>-</td><td>Tanpa jendela video di laptop</td></tr>
+              <tr><td><code>--udp</code></td><td>-</td><td>Video lewat UDP. Bawaannya TCP, yang lebih tahan WiFi buruk</td></tr>
+              <tr><td><code>--ws</code>, <code>--rtsp</code></td><td>-</td><td>Alamat lengkap WebSocket atau RTSP, kalau ingin menulisnya sendiri</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="masalah">Kalau ada masalah</h2>
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>Yang terlihat</th><th>Penyebab</th><th>Solusi</th></tr></thead>
+            <tbody>
+              <tr><td><code>no such file or directory: .venv/bin/python</code></td><td>Terminal tidak berada di folder <code>ai_laptop</code></td><td>Jalankan perintah <code>cd</code> di langkah 3</td></tr>
+              <tr><td><code>parse error near '\n'</code></td><td>Ikut mengetik <code>&lt; &gt;</code></td><td>Ganti dengan nilai asli</td></tr>
+              <tr><td><code>[app] belum tersambung ke ws://… Mencoba lagi…</code></td><td>LAPTOP belum dipilih di HP, penerusan port hilang, atau IP salah</td><td>Cek langkah 1 dan 2. Program terus mencoba sendiri setiap 2 detik</td></tr>
+              <tr><td><code>[app] Ditolak aplikasi: token salah…</code></td><td>Token tidak cocok. Program berhenti</td><td>Salin ulang token dari kartu AI LAPTOP</td></tr>
+              <tr><td><code>[app] Ditolak aplikasi: sudah ada AI lain…</code></td><td>Program AI lain masih tersambung</td><td>Hentikan program yang lama dengan Ctrl+C</td></tr>
+              <tr><td><code>[video] belum bisa membuka …</code></td><td>Siaran video belum menyala, atau port 18554 belum diteruskan</td><td>Pilih LAPTOP di HP dan ulangi langkah 2</td></tr>
+              <tr><td>HP menampilkan <span class="pp-status s-bad">AI TERPUTUS</span></td><td>Program laptop berhenti, atau jalurnya putus</td><td>Drone otomatis hover. Ulangi langkah 2, lalu jalankan program lagi kalau sudah berhenti</td></tr>
+              <tr><td><code>deteksi</code> rendah (misalnya 5 fps)</td><td>Video yang masuk lambat. Saat uji lewat wireless debugging, angkanya berubah-ubah antara 5 dan 14 fps</td><td>Coba kabel USB atau WiFi yang lebih stabil, atau pakai model lebih kecil / <code>--imgsz</code> lebih kecil</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="pager"></div>
+      </main>
+      <aside id="toc" class="col-xl-2 d-none d-xl-block"></aside>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/docs.js"></script>
+</body>
+</html>

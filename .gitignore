@@ -1,0 +1,27 @@
+# Gradle / Android Studio
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Rahasia: kunci DJI dan lainnya. Salin dari secrets.properties.example.
+secrets.properties
+
+# AI laptop (Python)
+ai_laptop/.venv/
+__pycache__/
+*.pt
+
+# Keystore tanda tangan (repo publik): salin dari PERISAI FLY, lihat README.
+*.jks
+*.keystore
+
+# Lain-lain lokal
+.kotlin/
+.superpowers/
+.claude/settings.local.json

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="id" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model AI · Dokumentasi PERISAI PILOT</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+  <link href="assets/style.css" rel="stylesheet">
+</head>
+<body data-page="model">
+  <div id="topbar"></div>
+  <div class="container-xxl">
+    <div class="row">
+      <aside id="sidebar" class="col-lg-3 col-xl-2 d-none d-lg-block"></aside>
+      <main class="col-lg-9 col-xl-8 py-4 px-lg-4">
+
+        <h1>Model AI</h1>
+        <p class="lead">Model yang dipakai untuk menemukan orang di video drone, dan cara menyetelnya.</p>
+
+        <div class="pp-note ok">
+          <div class="pp-note-title"><i class="bi bi-lightbulb"></i> Intinya</div>
+          <p>AI laptop memakai <strong>YOLO11n</strong> buatan Ultralytics. Kita <strong>tidak melatihnya sendiri</strong>, tapi memakai model jadi yang sudah bisa mengenali orang. Model ini hanya bertugas <strong>menemukan kotak orang</strong>. Siapa yang diikuti dan ke mana drone bergerak dihitung oleh tracker dan rumus di <a href="perhitungan-ai.html">Perhitungan AI</a>.</p>
+        </div>
+
+        <h2 id="ringkasan">Ringkasan</h2>
+        <div class="table-responsive">
+          <table class="table">
+            <tbody>
+              <tr><th>Nama</th><td><strong>YOLO11n</strong>. YOLO = <em>You Only Look Once</em>: satu kali lihat langsung menemukan semua benda. Huruf <strong>n</strong> = <em>nano</em>, varian paling kecil dan paling cepat</td></tr>
+              <tr><th>File</th><td><code>ai_laptop/yolo11n.pt</code> (±5,6 MB), diunduh otomatis saat pertama kali dijalankan</td></tr>
+              <tr><th>Dilatih dengan</th><td>Dataset <strong>COCO</strong>: ±118 ribu foto dengan 80 jenis benda (orang, mobil, sepeda, kucing, dan lain-lain)</td></tr>
+              <tr><th>Yang dipakai</th><td>Hanya kelas <strong>0 = orang</strong> (<code>classes=[0]</code>). Benda lain diabaikan</td></tr>
+              <tr><th>Ukuran</th><td>2,6 juta parameter, 6,6 GFLOPs (jumlah hitungan per gambar)</td></tr>
+              <tr><th>Berjalan di</th><td>Dipilih otomatis: GPU Mac (<code>mps</code>), GPU NVIDIA (<code>cuda:0</code>), atau <code>cpu</code></td></tr>
+              <tr><th>Kode</th><td><code>ai_laptop/perisai_ai/detector.py</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="per-frame">Yang dilakukan model pada setiap gambar</h2>
+        <div class="pp-flow">
+          <div class="pp-flow-step"><i class="bi bi-image"></i><strong>Frame video</strong><small>gambar terbaru dari RTSP</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step"><i class="bi bi-aspect-ratio"></i><strong>Diperkecil</strong><small>sisi terpanjang 640 px</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step laptop"><i class="bi bi-cpu"></i><strong>YOLO11n</strong><small>kotak orang + keyakinan</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step"><i class="bi bi-funnel"></i><strong>Saring</strong><small>buang yang &lt; 35%</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step"><i class="bi bi-bookmark-star"></i><strong>Tracker</strong><small>beri nomor #ID</small></div>
+        </div>
+        <ol class="pp-steps">
+          <li><strong>Ambil gambar terbaru.</strong> Hanya gambar terbaru yang diperiksa. Gambar lama yang belum sempat diproses dibuang, supaya AI tidak tertinggal.</li>
+          <li><strong>Perkecil</strong> gambar ke ukuran 640 piksel (<code>--imgsz 640</code>), karena YOLO bekerja dengan ukuran tetap.</li>
+          <li><strong>YOLO11n</strong> menghasilkan daftar kotak orang. Setiap kotak punya posisi (kiri, atas, kanan, bawah, dalam skala 0–1) dan <strong>keyakinan</strong> 0–100%.</li>
+          <li>Kotak dengan keyakinan <strong>di bawah 35%</strong> dibuang (<code>--conf 0.35</code>).</li>
+          <li>Sisanya diteruskan ke <strong>tracker</strong>, yang memberi setiap orang nomor tetap. Cara kerjanya ada di <a href="perhitungan-ai.html#tracker">Perhitungan AI</a>.</li>
+        </ol>
+
+        <h3>Arti label di kotak: <code>#3 85%</code></h3>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Bagian</th><th>Asalnya</th><th>Arti</th></tr></thead>
+            <tbody>
+              <tr><td><code>#3</code></td><td>Tracker</td><td>Nomor orang. Setiap orang "baru" mendapat nomor berikutnya. Nomor besar seperti <code>#90</code> berarti tracker sudah sering kehilangan orang lalu menganggapnya orang baru</td></tr>
+              <tr><td><code>85%</code></td><td>Model YOLO</td><td>Seberapa yakin model bahwa kotak itu orang</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="varian">Varian YOLO11</h2>
+        <p>YOLO11 punya lima ukuran. Arsitekturnya sama, hanya besarnya berbeda. Makin besar, makin akurat (terutama untuk orang yang jauh atau kecil), tapi makin lambat.</p>
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>Varian</th><th>File</th><th>Parameter</th><th>Hitungan per gambar</th><th></th></tr></thead>
+            <tbody>
+              <tr><td><strong>n</strong> (nano)</td><td><code>yolo11n.pt</code></td><td>2,6 juta</td><td>6,6 GFLOPs</td><td><span class="badge text-bg-info">dipakai</span></td></tr>
+              <tr><td>s (small)</td><td><code>yolo11s.pt</code></td><td>9,5 juta</td><td>21,7 GFLOPs</td><td>pilihan berikutnya kalau kurang akurat</td></tr>
+              <tr><td>m (medium)</td><td><code>yolo11m.pt</code></td><td>20,1 juta</td><td>68,5 GFLOPs</td><td></td></tr>
+              <tr><td>l (large)</td><td><code>yolo11l.pt</code></td><td>25,4 juta</td><td>87,6 GFLOPs</td><td></td></tr>
+              <tr><td>x (extra large)</td><td><code>yolo11x.pt</code></td><td>57,0 juta</td><td>196,0 GFLOPs</td><td></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Untuk drone follow, <strong>kecepatan lebih penting</strong> daripada akurasi sempurna. Jeda AI yang besar membuat drone telat bereaksi. Karena itu varian <strong>n</strong> dipakai sebagai bawaan.</p>
+
+        <h2 id="setel">Menyetel model</h2>
+        <p>Semuanya lewat opsi saat menjalankan <code>pilot_ai.py</code>:</p>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Opsi</th><th>Contoh</th><th>Efek</th></tr></thead>
+            <tbody>
+              <tr><td><code>--model</code></td><td><code>yolo11s.pt</code></td><td>Ganti varian. File diunduh otomatis sekali (butuh internet)</td></tr>
+              <tr><td><code>--conf</code></td><td><code>0.25</code></td><td>Lebih banyak orang terdeteksi, tapi risiko salah deteksi naik</td></tr>
+              <tr><td><code>--conf</code></td><td><code>0.5</code></td><td>Hanya kotak yang sangat yakin, sehingga lebih jarang salah</td></tr>
+              <tr><td><code>--imgsz</code></td><td><code>960</code></td><td>Lebih teliti untuk orang yang kecil atau jauh, tapi lebih lambat</td></tr>
+              <tr><td><code>--imgsz</code></td><td><code>480</code></td><td>Lebih cepat, tapi orang yang jauh bisa terlewat</td></tr>
+              <tr><td><code>--device</code></td><td><code>cpu</code></td><td>Paksa jalan di CPU, misalnya kalau GPU bermasalah</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Contoh: model <strong>s</strong> dengan batas keyakinan 0,3:</p>
+<pre><code>.venv/bin/python pilot_ai.py --app 127.0.0.1 --ws-port 18765 --rtsp-port 18554 --token K7QX2M --model yolo11s.pt --conf 0.3</code></pre>
+        <p>Angka <code>deteksi=…fps</code> di Terminal menunjukkan apakah model masih cukup cepat. Usahakan di atas 10 fps. Ingat, angka ini juga ikut turun kalau videonya sendiri yang lambat datang.</p>
+
+        <h2 id="ml-kit">Pembanding: AI di HP (ML KIT)</h2>
+        <p>Kalau di panel AI ASSISTANT dipilih <strong>ML KIT</strong> dan bukan LAPTOP, deteksi berjalan di HP dengan <strong>Google ML Kit Object Detection</strong>.</p>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th></th><th>YOLO11n (LAPTOP)</th><th>ML Kit (HP)</th></tr></thead>
+            <tbody>
+              <tr><td>Berjalan di</td><td>Laptop (GPU)</td><td>HP</td></tr>
+              <tr><td>Mengenali "orang"?</td><td>Ya, kelas orang dari COCO</td><td>Tidak secara langsung. Kotak dianggap orang kalau <strong>tingginya lebih dari 1,3× lebarnya</strong> (bentuk tegak)</td></tr>
+              <tr><td>Akurasi orang</td><td>Baik</td><td>Lemah: tiang atau pintu bisa dianggap orang, dan orang duduk bisa terlewat</td></tr>
+              <tr><td>Butuh laptop</td><td>Ya</td><td>Tidak</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="batasan">Keterbatasan</h2>
+        <ul>
+          <li>COCO kebanyakan berisi foto dari ketinggian mata manusia. Kalau drone terbang tinggi dan melihat orang <strong>dari atas</strong>, akurasinya bisa turun.</li>
+          <li>Orang yang sangat kecil di layar (jauh), tertutup sebagian, atau dalam cahaya gelap lebih sering terlewat.</li>
+          <li>Kalau nanti itu jadi masalah, modelnya bisa dilatih ulang (<em>fine-tune</em>) dengan foto dari drone, misalnya dataset VisDrone, lalu dipakai lewat <code>--model file-baru.pt</code>.</li>
+        </ul>
+
+        <div id="pager"></div>
+      </main>
+      <aside id="toc" class="col-xl-2 d-none d-xl-block"></aside>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/docs.js"></script>
+</body>
+</html>

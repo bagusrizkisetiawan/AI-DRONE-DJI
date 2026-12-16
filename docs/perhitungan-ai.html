@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="id" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perhitungan AI · Dokumentasi PERISAI PILOT</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+  <link href="assets/style.css" rel="stylesheet">
+</head>
+<body data-page="perhitungan-ai">
+  <div id="topbar"></div>
+  <div class="container-xxl">
+    <div class="row">
+      <aside id="sidebar" class="col-lg-3 col-xl-2 d-none d-lg-block"></aside>
+      <main class="col-lg-9 col-xl-8 py-4 px-lg-4">
+
+        <h1>Perhitungan AI</h1>
+        <p class="lead">Bagaimana AI mengubah "posisi orang di layar" menjadi "putar sekian derajat per detik". Tidak ada matematika rumit: hanya tambah, kurang, kali, dan batas atas-bawah.</p>
+
+        <div class="pp-note ok">
+          <div class="pp-note-title"><i class="bi bi-lightbulb"></i> Intinya</div>
+          <p><strong>Orang di kanan layar → putar kanan. Makin jauh dari tengah → makin cepat putarnya.</strong> Orang terlihat kecil (jauh) → maju. Orang terlihat besar (dekat) → mundur. Semua hasilnya lalu dibatasi supaya tidak terlalu cepat.</p>
+        </div>
+
+        <p>Di mode <strong>LAPTOP</strong>, semua hitungan di halaman ini berjalan di laptop (Python, <code>ai_laptop/perisai_ai/tracker.py</code> dan <code>follow.py</code>), memakai kotak orang dari <a href="model.html">model YOLO</a>. Di mode ML KIT, hitungan yang sama berjalan di HP (Kotlin, <code>core/aipilot</code>). Angka dan rumusnya identik.</p>
+
+        <h2 id="koordinat">1. Koordinat dari 0 sampai 1</h2>
+        <p>Ukuran video berbeda-beda (640×360, 1280×720, ...). Supaya rumusnya sama untuk semua ukuran, posisi di layar <strong>dinormalkan</strong>: kiri = 0, kanan = 1, atas = 0, bawah = 1.</p>
+        <div class="pp-formula">x_normal = x_piksel ÷ lebar_video &nbsp;&nbsp;&nbsp; y_normal = y_piksel ÷ tinggi_video</div>
+        <div class="pp-note">
+          <div class="pp-note-title">Contoh</div>
+          <p>Video 640×360. Kotak orang dari x = 400 px sampai 460 px, y = 90 px sampai 270 px.</p>
+          <ul class="mb-0">
+            <li>kiri = 400 ÷ 640 = <strong>0,625</strong>, kanan = 460 ÷ 640 = <strong>0,719</strong></li>
+            <li>atas = 90 ÷ 360 = <strong>0,25</strong>, bawah = 270 ÷ 360 = <strong>0,75</strong></li>
+            <li>pusat x = (0,625 + 0,719) ÷ 2 = <strong>0,672</strong> (sedikit di kanan tengah)</li>
+            <li>tinggi kotak = 0,75 − 0,25 = <strong>0,50</strong> (setengah tinggi layar)</li>
+          </ul>
+        </div>
+
+        <h2 id="tracker">2. Tracker: orang #4 tetap orang #4</h2>
+        <p>Detektor hanya bilang "ada orang di sini" tanpa nama. Tracker memberi setiap orang <strong>nomor (ID)</strong> dan menjaga nomornya tetap sama dari frame ke frame. Caranya: kotak baru dicocokkan dengan kotak lama yang paling bertumpuk.</p>
+
+        <h3>IoU (seberapa bertumpuk dua kotak)</h3>
+        <div class="pp-formula">IoU = luas irisan ÷ luas gabungan &nbsp;&nbsp; (0 = tidak bersentuhan, 1 = sama persis)</div>
+        <div class="pp-note">
+          <div class="pp-note-title">Contoh: orang bergeser sedikit</div>
+          <p>Kotak lama: x 0,40–0,50, y 0,30–0,70. Kotak baru: x 0,43–0,53, y 0,30–0,70.</p>
+          <ul class="mb-0">
+            <li>Irisan: lebar 0,50 − 0,43 = 0,07, tinggi 0,40 → luas <strong>0,028</strong></li>
+            <li>Luas tiap kotak: 0,10 × 0,40 = 0,04 → gabungan 0,04 + 0,04 − 0,028 = <strong>0,052</strong></li>
+            <li>IoU = 0,028 ÷ 0,052 = <strong>0,54</strong>. Lebih dari batas 0,2 → <strong>orang yang sama</strong>, ID tetap.</li>
+          </ul>
+        </div>
+
+        <h3>Kalau orangnya bergerak cepat</h3>
+        <p>Kalau kotak lama dan baru tidak bertumpuk (IoU di bawah 0,2), tracker masih memeriksa <strong>jarak antar titik pusat</strong>. Kalau jaraknya paling jauh 0,15 (15% lebar layar), dianggap orang yang sama.</p>
+        <div class="pp-formula">jarak = √( (x₁ − x₂)² + (y₁ − y₂)² ) ≤ 0,15</div>
+
+        <h3>Peredam getar (smoothing)</h3>
+        <p>Kotak dari detektor sering "bergetar" sedikit. Supaya drone tidak ikut bergetar, kotak tidak langsung melompat ke posisi baru, tapi bergeser 60% ke arahnya:</p>
+        <div class="pp-formula">kotak_baru = kotak_lama + 0,6 × (kotak_deteksi − kotak_lama)</div>
+        <p>Contoh: tepi kiri lama 0,40, deteksi baru 0,43 → 0,40 + 0,6 × 0,03 = <strong>0,418</strong>.</p>
+
+        <h3>Aturan lain</h3>
+        <ul>
+          <li>Pencocokan dilakukan dari pasangan yang paling yakin dulu (IoU tertinggi), satu kotak hanya untuk satu ID.</li>
+          <li>Kotak yang tidak cocok dengan siapa pun mendapat ID baru.</li>
+          <li>Orang yang tidak terlihat lebih dari <strong>2 detik</strong> dihapus. Kalau muncul lagi, ia mendapat ID baru dan harus dikunci ulang.</li>
+        </ul>
+        <p>Nomor ini yang tampil sebagai <code>#3</code> di label kotak. Nomornya terus bertambah dan tidak pernah dipakai ulang. Jadi kalau sudah sampai <code>#90</code>, artinya tracker sudah sering kehilangan orang, misalnya karena orangnya sangat dekat ke kamera, bergerak cepat, tertutup, atau videonya lambat. Kalau ID orang yang dikunci berganti, kuncinya lepas dan orang itu harus diketuk lagi.</p>
+
+        <h2 id="kunci">3. Mengunci target dengan ketukan</h2>
+        <p>Saat operator mengetuk titik (x, y) di video:</p>
+        <ol>
+          <li>Cari kotak orang yang <strong>berisi</strong> titik itu. Kalau ada beberapa (orang bertumpuk), pilih kotak <strong>terkecil</strong>, karena biasanya itu orang yang lebih spesifik.</li>
+          <li>Kalau tidak ada yang berisi titik itu, pilih kotak <strong>terdekat</strong> asalkan jaraknya paling jauh 0,06. Ini membantu mengetuk orang yang jauh dan kotaknya kecil.</li>
+          <li>Kalau tetap tidak ada, ketukan diabaikan.</li>
+        </ol>
+
+        <h2 id="keputusan">4. Keputusan setiap siklus</h2>
+        <p>Satu siklus diulang sekitar 15 kali per detik di laptop (10 kali per detik kalau AI di HP). Sebelum menghitung gerak, AI memeriksa keadaan <strong>secara berurutan</strong>, dan pemeriksaan pertama yang gagal menentukan hasilnya. Di mode LAPTOP, pemeriksaan nomor 4 (follow menyala atau tidak) dilakukan oleh aplikasi di HP, sedangkan yang lain oleh laptop.</p>
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>#</th><th>Pemeriksaan</th><th>Kalau gagal</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>Ada orang yang dikunci?</td><td><span class="pp-status s-idle">CARI TARGET</span> → hover</td></tr>
+              <tr><td>2</td><td>Gambar video terbaru umurnya kurang dari 0,8 detik?</td><td><span class="pp-status s-bad">VIDEO PUTUS</span> → hover</td></tr>
+              <tr><td>3</td><td>Target terlihat dalam 1,2 detik terakhir?</td><td><span class="pp-status s-bad">TARGET HILANG</span> → hover</td></tr>
+              <tr><td>4</td><td>Follow sudah dinyalakan?</td><td><span class="pp-status s-warn">TERKUNCI</span> → hover</td></tr>
+              <tr><td>5</td><td>Target terlihat dalam 0,3 detik terakhir?</td><td><span class="pp-status s-ok">MENGIKUTI</span>, tapi hover dulu (tidak menebak arah)</td></tr>
+              <tr><td>6</td><td>Semua lolos</td><td><span class="pp-status s-ok">MENGIKUTI</span> → <strong>hitung gerak</strong> (bagian 5 dan 6)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pp-note warn">
+          <div class="pp-note-title"><i class="bi bi-shield-check"></i> Prinsipnya: kalau ragu, diam</div>
+          <p>Hampir semua jalan berakhir di hover. Drone hanya bergerak kalau AI benar-benar yakin melihat targetnya saat itu juga.</p>
+        </div>
+
+        <h2 id="putar">5. Rumus putar (yaw)</h2>
+        <p>Tujuannya: buat orang selalu di tengah layar (x = 0,5).</p>
+        <h3>Langkah 1: seberapa jauh dari tengah</h3>
+        <div class="pp-formula">error_x = (pusat_x − 0,5) ÷ 0,5 &nbsp;&nbsp; → hasil −1 (tepi kiri) sampai +1 (tepi kanan)</div>
+        <h3>Langkah 2: zona diam (deadzone)</h3>
+        <p>Kalau orangnya sudah hampir di tengah (|error_x| ≤ 0,06), anggap 0. Tanpa ini drone akan terus bergoyang kecil kiri-kanan. Kalau di luar zona, nilainya dikurangi 0,06 supaya geraknya mulai halus dari nol.</p>
+        <div class="pp-formula">e = 0 kalau |error_x| ≤ 0,06 &nbsp;&nbsp; selain itu e = error_x − 0,06 (atau + 0,06 kalau negatif)</div>
+        <h3>Langkah 3: kalikan dengan penguat (gain)</h3>
+        <div class="pp-formula">yaw = e × 45 °/detik &nbsp;&nbsp; lalu dibatasi ke −30 … +30 °/detik (bisa diubah di Pengaturan)</div>
+
+        <h3>Contoh hitungan</h3>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Pusat orang (x)</th><th>error_x</th><th>Setelah zona diam</th><th>× 45</th><th>Hasil (maks 30)</th><th>Artinya</th></tr></thead>
+            <tbody>
+              <tr><td>0,50</td><td>0</td><td>0</td><td>0</td><td><strong>0 °/s</strong></td><td>sudah di tengah</td></tr>
+              <tr><td>0,52</td><td>0,04</td><td>0</td><td>0</td><td><strong>0 °/s</strong></td><td>dalam zona diam</td></tr>
+              <tr><td>0,65</td><td>0,30</td><td>0,24</td><td>10,8</td><td><strong>+10,8 °/s</strong></td><td>putar kanan pelan</td></tr>
+              <tr><td>0,80</td><td>0,60</td><td>0,54</td><td>24,3</td><td><strong>+24,3 °/s</strong></td><td>putar kanan</td></tr>
+              <tr><td>1,00</td><td>1,00</td><td>0,94</td><td>42,3</td><td><strong>+30 °/s</strong></td><td>kena batas</td></tr>
+              <tr><td>0,20</td><td>−0,60</td><td>−0,54</td><td>−24,3</td><td><strong>−24,3 °/s</strong></td><td>putar kiri</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Cara kerja ini disebut <strong>kontrol proporsional</strong> (P-controller): besar gerakan sebanding dengan besar kesalahan. Makin dekat ke tengah, putarnya makin pelan, lalu berhenti sendiri.</p>
+
+        <h2 id="maju">6. Rumus maju / mundur</h2>
+        <p>Bawaannya <strong>mati</strong> (mode putar saja). Kalau "Izinkan maju / mundur" dinyalakan di Pengaturan, jarak ke orang diperkirakan dari <strong>tinggi kotaknya</strong>: orang jauh terlihat kecil, orang dekat terlihat besar.</p>
+        <div class="pp-formula">error_ukuran = 0,45 − tinggi_kotak &nbsp;&nbsp; (+ = terlalu jauh → maju, − = terlalu dekat → mundur)</div>
+        <div class="pp-formula">maju = zona_diam(error_ukuran, 0,04) × 3 m/s × (1 − |error_x|)</div>
+        <p>Bagian <code>× (1 − |error_x|)</code> artinya: <strong>hadapkan dulu, baru kejar</strong>. Kalau orangnya masih di pinggir layar, maju diperlambat. Kalau sudah di tengah, maju penuh.</p>
+        <p>Hasilnya dibatasi: maju paling cepat 1,0 m/s, mundur paling cepat separuhnya (0,5 m/s). Mundur lebih pelan karena drone tidak melihat ke belakang.</p>
+
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Tinggi kotak</th><th>Pusat x</th><th>error_ukuran</th><th>Hitungan</th><th>Hasil</th></tr></thead>
+            <tbody>
+              <tr><td>0,45</td><td>0,5</td><td>0</td><td>dalam zona diam</td><td><strong>0 m/s</strong> (jarak pas)</td></tr>
+              <tr><td>0,20</td><td>0,5</td><td>0,25</td><td>(0,25 − 0,04) × 3 × 1</td><td><strong>+0,63 m/s</strong> maju</td></tr>
+              <tr><td>0,20</td><td>0,8</td><td>0,25</td><td>0,63 × (1 − 0,6)</td><td><strong>+0,25 m/s</strong> maju pelan</td></tr>
+              <tr><td>0,05</td><td>0,5</td><td>0,40</td><td>(0,40 − 0,04) × 3 = 1,08</td><td><strong>+1,0 m/s</strong> (kena batas)</td></tr>
+              <tr><td>0,70</td><td>0,5</td><td>−0,25</td><td>(−0,25 + 0,04) × 3 = −0,63</td><td><strong>−0,5 m/s</strong> mundur (kena batas)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="kalkulator">7. Coba sendiri: kalkulator follow</h2>
+        <p>Geser posisi dan ukuran orang, lalu lihat perintah yang akan dikirim ke drone. Kotak hijau = orang, garis kuning putus-putus = ukuran "jarak pas", pita hijau di tengah = zona diam.</p>
+        <div class="row g-4 align-items-start">
+          <div class="col-md-7">
+            <div class="pp-frame" id="calcFrame">
+              <div class="deadzone" style="left:47%; width:6%"></div>
+              <div class="center-line"></div>
+              <div class="desired" id="calcDesired"></div>
+              <div class="target" id="calcTarget"></div>
+              <div class="target-label" id="calcLabel">TARGET</div>
+            </div>
+            <p class="small text-secondary mt-2 mb-0" id="calcSentence"></p>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label small mb-0" for="inCx">Posisi orang (pusat x): <strong id="outCx"></strong></label>
+            <input type="range" class="form-range" id="inCx" min="0" max="1" step="0.01" value="0.80">
+            <label class="form-label small mb-0" for="inH">Tinggi kotak orang: <strong id="outH"></strong></label>
+            <input type="range" class="form-range" id="inH" min="0.05" max="0.9" step="0.01" value="0.25">
+            <div class="form-check form-switch my-2">
+              <input class="form-check-input" type="checkbox" role="switch" id="inFwd">
+              <label class="form-check-label small" for="inFwd">Izinkan maju / mundur</label>
+            </div>
+            <label class="form-label small mb-0" for="inMaxYaw">Laju putar maks: <strong id="outMaxYaw"></strong></label>
+            <input type="range" class="form-range" id="inMaxYaw" min="10" max="60" step="1" value="30">
+            <label class="form-label small mb-0" for="inMaxF">Kecepatan maju maks: <strong id="outMaxF"></strong></label>
+            <input type="range" class="form-range" id="inMaxF" min="0.3" max="3" step="0.1" value="1.0">
+            <label class="form-label small mb-0" for="inDesired">Ukuran target (jarak jaga): <strong id="outDesired"></strong></label>
+            <input type="range" class="form-range" id="inDesired" min="0.2" max="0.7" step="0.01" value="0.45">
+          </div>
+        </div>
+        <div class="row g-3 mt-1 pp-readout">
+          <div class="col-md-6">
+            <div class="pp-card p-3 h-100">
+              <div class="small text-secondary">PUTAR (YAW)</div>
+              <div class="value" id="outYaw"></div>
+              <div class="small" id="stepsYaw"></div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="pp-card p-3 h-100">
+              <div class="small text-secondary">MAJU / MUNDUR</div>
+              <div class="value" id="outFwd"></div>
+              <div class="small" id="stepsFwd"></div>
+            </div>
+          </div>
+        </div>
+
+        <h2 id="batas">8. Batas berlapis</h2>
+        <p>Hasil rumus tidak langsung dikirim ke drone. Ada beberapa lapis batas, jadi satu kesalahan tidak cukup untuk membuat drone bergerak liar:</p>
+        <ol>
+          <li><strong>Di laptop</strong>: rumus sudah memakai batas yang dikirim aplikasi lewat pesan <code>hello</code> dan <code>status</code>.</li>
+          <li><strong>Di HP, sesuai Pengaturan operator</strong>: putar 10–60 °/s, maju 0,3–3 m/s, mundur paling cepat separuh maju. Maju dibuang kalau "Izinkan maju / mundur" mati.</li>
+          <li><strong>Batas keras prototipe</strong>, yang tidak bisa diubah dari layar: mendatar 3 m/s, naik-turun 1 m/s, putar 60 °/s.</li>
+          <li><strong>Penjaga waktu (watchdog)</strong>: kalau tidak ada perintah baru selama 0,5 detik, drone otomatis dikirimi hover.</li>
+        </ol>
+        <p>Cara angka ini akhirnya dikirim ke DJI Virtual Stick ada di <a href="alur.html#ke-drone">Alur Aplikasi ke AI</a>.</p>
+
+        <h2 id="kelemahan">9. Kelemahan cara ini</h2>
+        <ul>
+          <li><strong>Hanya proporsional.</strong> Belum ada perhitungan kecepatan orang (prediksi). Kalau orang berlari, drone selalu sedikit tertinggal.</li>
+          <li><strong>Jeda video tidak dikompensasi.</strong> Gambar yang dilihat AI selalu sedikit terlambat. Kalau penguat (45) terlalu besar, drone bisa berayun kiri-kanan. Itulah sebabnya laju putar dibatasi.</li>
+          <li><strong>Jarak dari tinggi kotak itu kasar.</strong> Orang yang duduk atau membungkuk terlihat lebih pendek, jadi dianggap lebih jauh.</li>
+        </ul>
+
+        <div id="pager"></div>
+      </main>
+      <aside id="toc" class="col-xl-2 d-none d-xl-block"></aside>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/docs.js"></script>
+  <script>
+    // Kalkulator: rumus yang sama dengan FollowController.kt dan follow.py.
+    (() => {
+      const YAW_GAIN = 45, FWD_GAIN = 3, H_DEADZONE = 0.06, SIZE_DEADZONE = 0.04, BACKWARD_RATIO = 0.5;
+      const $ = (id) => document.getElementById(id);
+      const nf = (v, d = 2) => v.toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+      const deadzone = (v, z) => (Math.abs(v) <= z ? 0 : v > 0 ? v - z : v + z);
+      const signed = (v, d) => (v > 0 ? "+" : "") + nf(v, d);
+
+      function update() {
+        const cx = +$("inCx").value, h = +$("inH").value, allow = $("inFwd").checked;
+        const maxYaw = +$("inMaxYaw").value, maxF = +$("inMaxF").value, desired = +$("inDesired").value;
+        $("outCx").textContent = nf(cx);
+        $("outH").textContent = `${nf(h)} (${Math.round(h * 100)}% tinggi layar)`;
+        $("outMaxYaw").textContent = `${maxYaw} °/s`;
+        $("outMaxF").textContent = `${nf(maxF, 1)} m/s`;
+        $("outDesired").textContent = `${Math.round(desired * 100)}%`;
+
+        const errX = clamp((cx - 0.5) / 0.5, -1, 1);
+        const eX = deadzone(errX, H_DEADZONE);
+        const yawRaw = eX * YAW_GAIN;
+        const yaw = clamp(yawRaw, -maxYaw, maxYaw);
+        $("outYaw").textContent = `${signed(yaw, 1)} °/s`;
+        $("stepsYaw").innerHTML =
+          `error_x = (${nf(cx)} − 0,5) ÷ 0,5 = ${nf(errX)}<br>` +
+          `setelah zona diam = ${nf(eX)}<br>` +
+          `× 45 = ${nf(yawRaw, 1)} → batas ±${maxYaw} = <strong>${nf(yaw, 1)}</strong>`;
+
+        let fwd = 0;
+        if (allow) {
+          const errS = desired - h;
+          const eS = deadzone(errS, SIZE_DEADZONE);
+          const raw = eS * FWD_GAIN;
+          const facing = Math.max(0, 1 - Math.abs(errX));
+          const fwdRaw = raw * facing;
+          fwd = clamp(fwdRaw, -maxF * BACKWARD_RATIO, maxF);
+          $("stepsFwd").innerHTML =
+            `error_ukuran = ${nf(desired)} − ${nf(h)} = ${nf(errS)}<br>` +
+            `setelah zona diam × 3 = ${nf(raw)}<br>` +
+            `× (1 − |${nf(errX)}|) = ${nf(fwdRaw)} → batas ${nf(-maxF * BACKWARD_RATIO, 2)}…${nf(maxF, 1)} = <strong>${nf(fwd)}</strong>`;
+        } else {
+          $("stepsFwd").innerHTML = "Mati (mode putar saja). Nyalakan <em>Izinkan maju / mundur</em>.";
+        }
+        $("outFwd").textContent = `${signed(fwd, 2)} m/s`;
+
+        // Gambar kotak di frame 16:9. Lebar kotak orang ≈ 0,4 × tingginya (dalam piksel).
+        const wFrac = (h * 0.4 * 9) / 16;
+        const top = clamp(0.62 - h / 2, 0, 1 - h);
+        const left = clamp(cx - wFrac / 2, 0, 1 - wFrac);
+        Object.assign($("calcTarget").style, { left: `${left * 100}%`, top: `${top * 100}%`, width: `${wFrac * 100}%`, height: `${h * 100}%` });
+        const dW = (desired * 0.4 * 9) / 16;
+        Object.assign($("calcDesired").style, {
+          left: `${clamp(cx - dW / 2, 0, 1 - dW) * 100}%`, top: `${clamp(0.62 - desired / 2, 0, 1 - desired) * 100}%`,
+          width: `${dW * 100}%`, height: `${desired * 100}%`, display: allow ? "block" : "none",
+        });
+        Object.assign($("calcLabel").style, { left: `${left * 100}%`, top: `${top * 100}%` });
+
+        const turn = yaw > 0 ? `putar <strong>kanan</strong> ${nf(yaw, 1)} °/detik` : yaw < 0 ? `putar <strong>kiri</strong> ${nf(-yaw, 1)} °/detik` : "<strong>tidak berputar</strong> (sudah di tengah)";
+        const move = !allow ? "" : fwd > 0 ? `, lalu <strong>maju</strong> ${nf(fwd)} m/detik` : fwd < 0 ? `, lalu <strong>mundur</strong> ${nf(-fwd)} m/detik` : ", jarak sudah pas";
+        $("calcSentence").innerHTML = `Drone akan ${turn}${move}.`;
+      }
+
+      ["inCx", "inH", "inFwd", "inMaxYaw", "inMaxF", "inDesired"].forEach((id) => $(id).addEventListener("input", update));
+      update();
+    })();
+  </script>
+</body>
+</html>

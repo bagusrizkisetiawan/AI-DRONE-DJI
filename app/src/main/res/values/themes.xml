@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Selalu gelap, tanpa action bar — UI sepenuhnya Compose (PerisaiTheme). -->
+    <style name="Theme.PerisaiPilot" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/perisai_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">@color/perisai_primary</item>
+    </style>
+
+    <color name="perisai_background">#FF070C28</color>
+    <color name="perisai_primary">#FF02D8FA</color>
+</resources>

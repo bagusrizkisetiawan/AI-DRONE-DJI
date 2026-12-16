@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="id" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alur Aplikasi ke AI · Dokumentasi PERISAI PILOT</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+  <link href="assets/style.css" rel="stylesheet">
+</head>
+<body data-page="alur">
+  <div id="topbar"></div>
+  <div class="container-xxl">
+    <div class="row">
+      <aside id="sidebar" class="col-lg-3 col-xl-2 d-none d-lg-block"></aside>
+      <main class="col-lg-9 col-xl-8 py-4 px-lg-4">
+
+        <h1>Alur Aplikasi ke AI</h1>
+        <p class="lead">Perjalanan data dari kamera drone, ke AI di laptop, lalu kembali ke drone sebagai gerakan.</p>
+
+        <div class="pp-flow">
+          <div class="pp-flow-step"><i class="bi bi-camera-video"></i><strong>Kamera drone</strong><small>lewat RC ke HP</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step"><i class="bi bi-broadcast"></i><strong>RTSP di HP</strong><small>video, port 8554</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step laptop"><i class="bi bi-laptop"></i><strong>Laptop</strong><small>YOLO → tracker → rumus</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step laptop"><i class="bi bi-arrow-left-right"></i><strong>WebSocket</strong><small>perintah, port 8765</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step safe"><i class="bi bi-shield-check"></i><strong>Pengaman di HP</strong><small>periksa setiap perintah</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step"><i class="bi bi-airplane"></i><strong>Virtual Stick</strong><small>drone bergerak</small></div>
+        </div>
+
+        <h2 id="dua-jalur">Dua jalur antara HP dan laptop</h2>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="pp-card p-3 h-100">
+              <div class="fw-semibold"><i class="bi bi-broadcast text-info"></i> RTSP: video</div>
+              <p class="small text-secondary mb-0">Satu arah, dari HP ke laptop. Datanya besar (video H.264), jadi boleh sedikit terlambat. Laptop membukanya dengan OpenCV.</p>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="pp-card p-3 h-100">
+              <div class="fw-semibold"><i class="bi bi-arrow-left-right text-warning"></i> WebSocket: perintah dan status</div>
+              <p class="small text-secondary mb-0">Dua arah, pesannya kecil (teks JSON) dan harus cepat. Isinya perintah gerak, kotak orang, ketukan kunci, dan status drone.</p>
+            </div>
+          </div>
+        </div>
+        <div class="table-responsive mt-3">
+          <table class="table">
+            <thead><tr><th>Jalur</th><th>Alamat di HP</th><th>Lewat ADB (dari laptop)</th></tr></thead>
+            <tbody>
+              <tr><td>Video, drone DJI</td><td><code>rtsp://perisai:perisai@&lt;IP-HP&gt;:8554/streaming/live/1</code></td><td rowspan="2"><code>127.0.0.1:18554</code></td></tr>
+              <tr><td>Video, Simulasi</td><td><code>rtsp://perisai:perisai@&lt;IP-HP&gt;:8554/live</code></td></tr>
+              <tr><td>Perintah</td><td><code>ws://&lt;IP-HP&gt;:8765/pilot?token=&lt;TOKEN&gt;</code></td><td><code>127.0.0.1:18765</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Alamat video <strong>tidak perlu diketik</strong>. Aplikasi mengirimkannya ke laptop lewat WebSocket. Laptop lalu mengganti alamatnya dengan nilai <code>--app</code> dan, kalau diisi, port-nya dengan <code>--rtsp-port</code>.</p>
+
+        <h2 id="langkah">Langkah demi langkah</h2>
+        <ol class="pp-steps">
+          <li><strong>Kamera → HP.</strong> Video kamera drone dikirim lewat RC ke HP, lalu aplikasi menampilkannya.</li>
+          <li><strong>Operator memilih LAPTOP.</strong> Aplikasi menyalakan server WebSocket (8765) dan siaran RTSP (8554).</li>
+          <li><strong>Laptop menyambung</strong> ke <code>ws://…/pilot?token=…</code>. Aplikasi memeriksa token. Kalau salah, sambungan ditolak.</li>
+          <li><strong>Aplikasi menyapa balik</strong> dengan tiga pesan: <code>hello</code> (batas kecepatan dari Pengaturan), <code>video</code> (alamat RTSP), dan <code>status</code> (keadaan drone).</li>
+          <li><strong>Laptop membuka video</strong> dari alamat RTSP itu.</li>
+          <li><strong>Setiap gambar baru:</strong> YOLO menemukan orang, tracker memberi nomor, lalu laptop mengirim <code>tracks</code> ke HP. Kotak-kotak di layar HP digambar dari pesan ini.</li>
+          <li><strong>Operator mengetuk orang</strong> di HP. Aplikasi mengirim <code>lock</code> berisi titik ketukan, dan laptop memilih orang di titik itu sebagai target.</li>
+          <li><strong>Laptop menghitung perintah</strong> (rumusnya di <a href="perhitungan-ai.html">Perhitungan AI</a>) dan mengirim <code>cmd</code> sekitar <strong>15 kali per detik</strong>. Perintah tetap dikirim walau isinya diam, sebagai tanda laptop masih hidup.</li>
+          <li><strong>Aplikasi memeriksa</strong> setiap <code>cmd</code>. Kalau lolos, perintah diteruskan ke DJI Virtual Stick dan drone bergerak.</li>
+          <li><strong>Aplikasi mengirim <code>status</code></strong> 5 kali per detik (follow menyala atau tidak, terbang, ketinggian, baterai, arah, batas kecepatan terbaru).</li>
+        </ol>
+
+        <h2 id="pesan">Isi pesan WebSocket</h2>
+        <p>Semua pesan berupa teks JSON dengan kolom <code>type</code>. Posisi memakai skala 0–1: <code>x</code>, <code>y</code> adalah pojok kiri atas kotak, sedangkan <code>w</code>, <code>h</code> lebar dan tingginya.</p>
+
+        <h3>Laptop → aplikasi</h3>
+<pre><code>{"type":"hello","name":"YOLO yolo11n.pt (mps)","protocol":1}</code></pre>
+<pre><code>{"type":"tracks","seq":1041,"boxes":[{"id":3,"x":0.41,"y":0.20,"w":0.12,"h":0.45,"conf":0.87}],"locked":3,"fps":14.4}</code></pre>
+<pre><code>{"type":"cmd","seq":1042,"yaw":12.5,"forward":0.0,"state":"tracking"}</code></pre>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Pesan</th><th>Kolom</th><th>Arti</th></tr></thead>
+            <tbody>
+              <tr><td rowspan="3"><code>tracks</code></td><td><code>boxes</code></td><td>Daftar orang: nomor <code>id</code>, kotak, dan keyakinan <code>conf</code> (0–1)</td></tr>
+              <tr><td><code>locked</code></td><td>Nomor orang yang dikunci, atau <code>null</code></td></tr>
+              <tr><td><code>fps</code></td><td>Laju deteksi di laptop</td></tr>
+              <tr><td rowspan="4"><code>cmd</code></td><td><code>seq</code></td><td>Nomor urut yang selalu naik. Pesan yang datang terlambat (nomornya lebih kecil) dibuang</td></tr>
+              <tr><td><code>yaw</code></td><td>Putar, °/detik. Positif = kanan</td></tr>
+              <tr><td><code>forward</code></td><td>Maju, m/detik. Negatif = mundur</td></tr>
+              <tr><td><code>state</code></td><td><code>tracking</code> (target terlihat), <code>lost</code> (hilang), <code>stale</code> (video macet), atau <code>none</code> (belum mengunci)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Aplikasi → laptop</h3>
+<pre><code>{"type":"hello","app":"PERISAI PILOT","protocol":1,"rateHz":10,"limits":{"maxYaw":30,"maxForward":1.0,"allowForward":false}}</code></pre>
+<pre><code>{"type":"video","rtsp":["rtsp://perisai:perisai@192.168.1.20:8554/streaming/live/1"]}</code></pre>
+<pre><code>{"type":"lock","id":3,"x":0.47,"y":0.38}</code></pre>
+<pre><code>{"type":"unlock"}</code></pre>
+<pre><code>{"type":"status","follow":true,"drone":{"flying":true,"vs":true,"alt":2.5,"battery":81,"heading":-31},"limits":{"maxYaw":30,"maxForward":1.0,"allowForward":false}}</code></pre>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Pesan</th><th>Arti</th></tr></thead>
+            <tbody>
+              <tr><td><code>hello</code></td><td>Salam pembuka, berisi batas kecepatan. Laptop memakai batas ini untuk rumusnya</td></tr>
+              <tr><td><code>video</code></td><td>Daftar alamat RTSP, satu untuk setiap jaringan di HP</td></tr>
+              <tr><td><code>lock</code></td><td>Operator mengetuk titik (<code>x</code>, <code>y</code>). <code>id</code> diisi kalau aplikasi sudah tahu kotak mana yang diketuk</td></tr>
+              <tr><td><code>unlock</code></td><td>Operator melepas kunci</td></tr>
+              <tr><td><code>status</code></td><td>Follow menyala atau tidak, keadaan drone, dan batas kecepatan terbaru</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="pengaman">Pemeriksaan di HP sebelum drone bergerak</h2>
+        <p>Aplikasi tidak menjalankan perintah laptop begitu saja. WiFi bisa putus dan laptop bisa macet, jadi <strong>HP selalu menjadi penentu akhir</strong>:</p>
+        <ul>
+          <li><code>cmd</code> diteruskan ke drone hanya kalau <strong>follow menyala</strong>, <strong>ada target terkunci</strong>, dan <code>state</code> = <code>tracking</code>. Selain itu drone hover:
+            <code>lost</code> → <span class="pp-status s-bad">TARGET HILANG</span>, <code>stale</code> → <span class="pp-status s-bad">VIDEO PUTUS</span>, <code>none</code> → <span class="pp-status s-warn">TERKUNCI</span>.</li>
+          <li>Kalau perintah terakhir lebih tua dari <strong>0,5 detik</strong>: <span class="pp-status s-bad">AI TERPUTUS</span>, dan drone hover.</li>
+          <li>Putar dipotong ke batas di Pengaturan. Maju diabaikan kecuali <strong>Izinkan maju / mundur</strong> menyala, dan mundur paling cepat separuh kecepatan maju.</li>
+          <li>Kalau laptop terputus, follow dimatikan, kunci dilepas, dan satu perintah hover terakhir dikirim ke drone.</li>
+          <li>Tombol <strong>STOP</strong> dan stik RC selalu menang atas perintah AI.</li>
+        </ul>
+        <p>Kartu AI LAPTOP di HP menampilkan dua angka kesehatan jalur ini: <strong>PERINTAH</strong>, yaitu berapa <code>cmd</code> per detik yang diterima (idealnya 14–15 Hz), dan <strong>UMUR</strong>, yaitu umur perintah terakhir (idealnya di bawah 100 ms).</p>
+
+        <h2 id="ke-drone">Dari perintah ke drone</h2>
+        <p>Perintah yang lolos diubah menjadi 4 angka DJI Virtual Stick, dihitung dari badan drone (mode <strong>BODY</strong> + <strong>VELOCITY</strong>):</p>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Perintah</th><th>Satuan</th><th>Tanda +</th><th>Dikirim ke DJI sebagai</th></tr></thead>
+            <tbody>
+              <tr><td>maju</td><td>m/detik</td><td>ke arah hidung drone</td><td><code>roll</code></td></tr>
+              <tr><td>kanan</td><td>m/detik</td><td>geser ke kanan (tidak dipakai follow)</td><td><code>pitch</code></td></tr>
+              <tr><td>naik</td><td>m/detik</td><td>naik (tidak dipakai follow)</td><td><code>verticalThrottle</code></td></tr>
+              <tr><td>putar</td><td>°/detik</td><td>searah jarum jam dilihat dari atas</td><td><code>yaw</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Aplikasi mengirim perintah ke drone 10 kali per detik. Ada juga <strong>penjaga waktu</strong>: kalau tidak ada perintah baru selama 0,5 detik, drone otomatis dikirimi hover.</p>
+        <div class="pp-note danger">
+          <div class="pp-note-title"><i class="bi bi-exclamation-octagon"></i> Belum diverifikasi di drone asli</div>
+          <p>Pada mode ini DJI memakai <code>roll</code> untuk maju dan <code>pitch</code> untuk ke kanan. Arahnya belum dicek di drone asli. Cek dulu di DJI Simulator dengan baling-baling dilepas sebelum menyalakan maju/mundur.</p>
+        </div>
+
+        <h2 id="putus">Kalau sambungan putus</h2>
+        <div class="table-responsive">
+          <table class="table">
+            <thead><tr><th>Kejadian</th><th>Di laptop</th><th>Di HP / drone</th></tr></thead>
+            <tbody>
+              <tr><td>Jalur WebSocket putus</td><td>Mencoba menyambung lagi setiap 2 detik</td><td><span class="pp-status s-bad">AI TERPUTUS</span>, follow mati, drone hover</td></tr>
+              <tr><td>Video macet lebih dari 0,8 detik</td><td>Mengirim <code>state</code> = <code>stale</code></td><td><span class="pp-status s-bad">VIDEO PUTUS</span>, drone hover</td></tr>
+              <tr><td>Token salah (kode 4401)</td><td>Program berhenti dengan pesan "token salah"</td><td>Sambungan ditolak</td></tr>
+              <tr><td>Sudah ada laptop lain (kode 4409)</td><td>Menunggu, lalu mencoba lagi</td><td>Hanya satu laptop yang dilayani</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="pager"></div>
+      </main>
+      <aside id="toc" class="col-xl-2 d-none d-xl-block"></aside>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/docs.js"></script>
+</body>
+</html>
