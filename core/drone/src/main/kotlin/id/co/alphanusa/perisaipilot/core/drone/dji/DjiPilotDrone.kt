@@ -38,8 +38,10 @@ import id.co.alphanusa.perisaipilot.core.drone.PilotDrone
 import id.co.alphanusa.perisaipilot.core.drone.VendorSimulatorControl
 import id.co.alphanusa.perisaipilot.core.drone.VideoFrame
 import id.co.alphanusa.perisaipilot.core.drone.VirtualStickStatus
+import id.co.alphanusa.perisaipilot.core.drone.hardware.BodySpeed
 import id.co.alphanusa.perisaipilot.core.drone.hardware.RcSticks
 import id.co.alphanusa.perisaipilot.core.drone.hardware.bodyForwardMps
+import id.co.alphanusa.perisaipilot.core.drone.hardware.bodyRightMps
 import id.co.alphanusa.perisaipilot.core.model.DroneConnectionState
 import id.co.alphanusa.perisaipilot.core.model.DroneDevice
 import id.co.alphanusa.perisaipilot.core.model.DroneLinkMode
@@ -107,8 +109,8 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl, HardwareProbe
     private val _rcSticks = MutableStateFlow<RcSticks?>(null)
     override val rcSticks: StateFlow<RcSticks?> = _rcSticks.asStateFlow()
 
-    private val _forwardSpeed = MutableStateFlow<Double?>(null)
-    override val forwardSpeedMps: StateFlow<Double?> = _forwardSpeed.asStateFlow()
+    private val _bodySpeed = MutableStateFlow<BodySpeed?>(null)
+    override val bodySpeed: StateFlow<BodySpeed?> = _bodySpeed.asStateFlow()
 
     /** Nilai mentah stik: kiri ↔, kiri ↕, kanan ↔, kanan ↕ (−660..660). */
     private val rawSticks = arrayOfNulls<Int>(STICK_KEYS.size)
@@ -180,7 +182,7 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl, HardwareProbe
             KeyManager.getInstance().cancelListen(listenerHolder)
             rawSticks.fill(null)
             _rcSticks.value = null
-            _forwardSpeed.value = null
+            _bodySpeed.value = null
             VirtualStickManager.getInstance().removeVirtualStickStateListener(virtualStickListener)
             if (_virtualStick.value.enabled) {
                 VirtualStickManager.getInstance().disableVirtualStick(noopCallback)
@@ -232,7 +234,7 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl, HardwareProbe
             val y = velocity.y ?: 0.0
             velocityNorth = x
             velocityEast = y
-            publishForwardSpeed()
+            publishBodySpeed()
             // NED: z positif = turun.
             updateTelemetry {
                 it.copy(horizontalSpeedMps = sqrt(x * x + y * y).toFloat(), verticalSpeedMps = (-(velocity.z ?: 0.0)).toFloat())
@@ -241,7 +243,7 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl, HardwareProbe
         FlightControllerKey.KeyAircraftAttitude.create().observe { attitude ->
             if (attitude == null) return@observe
             yawDeg = attitude.yaw
-            publishForwardSpeed()
+            publishBodySpeed()
             updateTelemetry {
                 it.copy(
                     attitude = it.attitude.copy(
@@ -257,7 +259,7 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl, HardwareProbe
         }
 
         VirtualStickManager.getInstance().setVirtualStickStateListener(virtualStickListener)
-        _vendorSimulator.value = runCatching { SimulatorManager.getInstance().isSimulatorEnabled }.getOrDefault(false)
+        refreshVendorSimulatorEnabled()
     }
 
     private fun publishSticks() {
@@ -268,11 +270,15 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl, HardwareProbe
         }
     }
 
-    private fun publishForwardSpeed() {
+    private fun publishBodySpeed() {
         val north = velocityNorth
         val east = velocityEast
         val yaw = yawDeg
-        _forwardSpeed.value = if (north == null || east == null || yaw == null) null else bodyForwardMps(north, east, yaw)
+        _bodySpeed.value = if (north == null || east == null || yaw == null) {
+            null
+        } else {
+            BodySpeed(forwardMps = bodyForwardMps(north, east, yaw), rightMps = bodyRightMps(north, east, yaw))
+        }
     }
 
     /** Baca nilai sekarang (bila ada), lalu dengarkan perubahannya. */
@@ -291,8 +297,13 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl, HardwareProbe
             isFlying = keys.getValue(FlightControllerKey.KeyIsFlying.create()) == true
             keys.getValue(ProductKey.KeyProductType.create())?.name?.takeUnless { it in UNKNOWN_PRODUCTS }?.let { productName = it }
         }.onFailure { Log.w(TAG, "Status koneksi tidak terbaca", it) }
+        refreshVendorSimulatorEnabled()
         publishConnection()
     }
+
+    override fun refreshVendorSimulatorEnabled(): Boolean =
+        runCatching { SimulatorManager.getInstance().isSimulatorEnabled }.getOrDefault(false)
+            .also { _vendorSimulator.value = it }
 
     private fun publishConnection() {
         _connection.value = when {

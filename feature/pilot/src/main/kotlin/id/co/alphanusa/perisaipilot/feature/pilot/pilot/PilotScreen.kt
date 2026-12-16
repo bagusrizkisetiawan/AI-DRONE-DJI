@@ -163,7 +163,7 @@ fun PilotScreen(
             state = hardware,
             onForwardTest = viewModel::startForwardTest,
             onMarkUnreadable = viewModel::markSticksUnreadable,
-            onReset = viewModel::resetHardwareCheck,
+            onReset = viewModel::resetStickCheck,
             onDismiss = { showHardwareCheck = false },
         )
     }

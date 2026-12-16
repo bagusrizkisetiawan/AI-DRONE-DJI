@@ -61,19 +61,59 @@ fun bodyForwardMps(velocityNorth: Double, velocityEast: Double, yawDeg: Double):
     return velocityNorth * cos(yaw) + velocityEast * sin(yaw)
 }
 
-enum class ForwardCheck { OK, REVERSED, INCONCLUSIVE }
+/** Kecepatan ke kanan badan drone (negatif = ke kiri), dengan acuan yang sama seperti [bodyForwardMps]. */
+fun bodyRightMps(velocityNorth: Double, velocityEast: Double, yawDeg: Double): Double {
+    val yaw = Math.toRadians(yawDeg)
+    return -velocityNorth * sin(yaw) + velocityEast * cos(yaw)
+}
 
-/** Rata-rata kecepatan maju selama tes: jelas positif = OK, jelas negatif = terbalik, selain itu tidak jelas. */
-fun judgeForward(samples: List<Double>, threshold: Double = 0.2): ForwardCheck {
+/** Kecepatan drone relatif terhadap badannya sendiri (m/s). */
+data class BodySpeed(val forwardMps: Double, val rightMps: Double)
+
+/**
+ * Hasil tes arah maju. [WRONG_AXIS] = perintah maju membuat drone bergeser ke samping
+ * (sumbu maju dan geser tertukar).
+ */
+enum class ForwardCheck { OK, REVERSED, WRONG_AXIS, INCONCLUSIVE }
+
+/**
+ * Nilai rata-rata gerak selama tes. Geser ke samping lebih besar dari maju = sumbu tertukar;
+ * jelas maju = OK; jelas mundur = terbalik; selain itu tidak jelas.
+ */
+fun judgeForward(samples: List<BodySpeed>, threshold: Double = 0.2): ForwardCheck {
     if (samples.isEmpty()) return ForwardCheck.INCONCLUSIVE
-    val mean = samples.average()
+    val forward = samples.map { it.forwardMps }.average()
+    val right = samples.map { it.rightMps }.average()
     return when {
-        mean > threshold -> ForwardCheck.OK
-        mean < -threshold -> ForwardCheck.REVERSED
+        abs(right) > threshold && abs(right) > abs(forward) -> ForwardCheck.WRONG_AXIS
+        forward > threshold -> ForwardCheck.OK
+        forward < -threshold -> ForwardCheck.REVERSED
         else -> ForwardCheck.INCONCLUSIVE
     }
 }
 
-/** Maju/mundur ditolak hanya di drone asli yang arah majunya terbukti terbalik. */
+/** Maju/mundur ditolak di drone asli yang arah majunya terbukti terbalik atau sumbunya tertukar. */
 fun forwardAllowed(requested: Boolean, live: Boolean, check: ForwardCheck?): Boolean =
-    requested && !(live && check == ForwardCheck.REVERSED)
+    requested && !(live && (check == ForwardCheck.REVERSED || check == ForwardCheck.WRONG_AXIS))
+
+/** Hasil Cek Perangkat yang disimpan per ponsel, dan aturan perubahannya. */
+data class HardwareCheckResults(
+    val sticksReadable: Boolean? = null,
+    val forwardCheck: ForwardCheck? = null,
+) {
+    /** ULANGI hanya untuk cek stik. Hasil arah maju tetap, supaya penjaga maju/mundur tidak hilang. */
+    fun resetSticks(): HardwareCheckResults = copy(sticksReadable = null)
+
+    /** Hanya hasil tegas yang mengganti hasil lama. Tes yang dihentikan (null) atau tidak jelas tidak mengubah apa pun. */
+    fun afterForwardTest(result: ForwardCheck?): HardwareCheckResults =
+        if (result == null || result == ForwardCheck.INCONCLUSIVE) this else copy(forwardCheck = result)
+}
+
+/** Kalimat hasil tes arah maju terakhir untuk dialog, termasuk saat tes dihentikan atau tidak jelas. */
+fun forwardTestOutcome(result: ForwardCheck?): String = when (result) {
+    null -> "Tes dihentikan, drone hover. Hasil lama tidak berubah"
+    ForwardCheck.INCONCLUSIVE -> "Tidak jelas: drone hampir tidak bergerak. Hasil lama tidak berubah, ulangi tes"
+    ForwardCheck.OK -> "Arah maju benar: perintah maju menggerakkan drone ke depan"
+    ForwardCheck.REVERSED -> "Arah maju TERBALIK. Maju/mundur dimatikan sampai pemetaannya diperbaiki"
+    ForwardCheck.WRONG_AXIS -> "SUMBU TERTUKAR: perintah maju menggeser drone ke samping. Maju/mundur dimatikan"
+}

@@ -22,7 +22,7 @@ class ForwardDirectionTestRunnerTest {
     @Test
     fun sends_forward_then_hover_and_returns_ok() = runTest {
         val sink = RecordingSink()
-        val result = runForwardDirectionTest(sink, MutableStateFlow(0.45))
+        val result = runForwardDirectionTest(sink, MutableStateFlow<BodySpeed?>(BodySpeed(0.45, 0.0)))
         assertEquals(ForwardCheck.OK, result)
         assertEquals(StickCommand.HOVER, sink.sent.last())
         val forward = sink.sent.dropLast(1)
@@ -32,18 +32,49 @@ class ForwardDirectionTestRunnerTest {
 
     @Test
     fun returns_reversed_when_speed_negative() = runTest {
-        assertEquals(ForwardCheck.REVERSED, runForwardDirectionTest(RecordingSink(), MutableStateFlow(-0.45)))
+        assertEquals(ForwardCheck.REVERSED, runForwardDirectionTest(RecordingSink(), MutableStateFlow<BodySpeed?>(BodySpeed(-0.45, 0.0))))
     }
 
     @Test
     fun aborts_and_hovers_when_cancelled() = runTest {
         val sink = RecordingSink()
-        val job = launch { runForwardDirectionTest(sink, MutableStateFlow(0.45)) }
+        val job = launch { runForwardDirectionTest(sink, MutableStateFlow<BodySpeed?>(BodySpeed(0.45, 0.0))) }
         advanceTimeBy(500)
         job.cancel()
         job.join()
         assertEquals(StickCommand.HOVER, sink.sent.last())
         assertTrue(sink.sent.size < 20)
+    }
+
+    @Test
+    fun returns_wrong_axis_when_moving_sideways() = runTest {
+        val sideways = MutableStateFlow<BodySpeed?>(BodySpeed(0.0, 0.45))
+        assertEquals(ForwardCheck.WRONG_AXIS, runForwardDirectionTest(RecordingSink(), sideways))
+    }
+
+    @Test
+    fun refused_up_front_sends_no_forward_command() = runTest {
+        val sink = RecordingSink()
+        val result = runForwardDirectionTest(
+            sink,
+            MutableStateFlow<BodySpeed?>(BodySpeed(0.45, 0.0)),
+            refusal = { "Nyalakan DJI Simulator dulu" },
+        )
+        assertNull(result)
+        assertTrue(sink.sent.none { it.forwardMps != 0f })
+    }
+
+    @Test
+    fun stops_and_hovers_when_precondition_lost_midway() = runTest {
+        val sink = RecordingSink()
+        val result = runForwardDirectionTest(
+            sink,
+            MutableStateFlow<BodySpeed?>(BodySpeed(0.45, 0.0)),
+            refusal = { if (sink.sent.size >= 5) "Nyalakan DJI Simulator dulu" else null },
+        )
+        assertNull(result)
+        assertEquals(5, sink.sent.count { it.forwardMps == 0.5f })
+        assertEquals(StickCommand.HOVER, sink.sent.last())
     }
 }
 

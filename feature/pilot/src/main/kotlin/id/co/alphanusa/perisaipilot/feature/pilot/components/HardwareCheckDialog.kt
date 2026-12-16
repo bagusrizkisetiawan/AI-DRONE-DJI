@@ -67,7 +67,7 @@ fun HardwareCheckDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SectionTitle("STIK RC")
-                Text("Lepas baling-baling. Nyalakan Virtual Stick, lalu gerakkan keempat stik sampai mentok.", style = hintStyle)
+                Text("Lepas baling-baling. Nyalakan V-STICK di layar utama dulu, lalu buka dialog ini dan gerakkan keempat stik sampai mentok.", style = hintStyle)
                 SticksSection(state)
                 ResultLine(
                     label = "Hasil",
@@ -81,7 +81,7 @@ fun HardwareCheckDialog(
 
                 HudDivider(vertical = false)
                 SectionTitle("ARAH MAJU")
-                Text("Nyalakan DJI Simulator di Pengaturan, lepas landas (di simulator), matikan follow.", style = hintStyle)
+                Text("Tutup dialog ini, nyalakan DJI Simulator di Pengaturan, tekan TAKE OFF, lalu buka lagi dan tekan TES ARAH MAJU.", style = hintStyle)
                 state.forwardTestRefusal?.let { Text(it, style = hintStyle.copy(color = PerisaiColors.Warning)) }
                 ResultLine(
                     label = "Hasil",
@@ -89,19 +89,23 @@ fun HardwareCheckDialog(
                         state.forwardTestRunning -> "Menguji… (2 dtk)"
                         state.forwardCheck == ForwardCheck.OK -> "Maju = depan ✓"
                         state.forwardCheck == ForwardCheck.REVERSED -> "TERBALIK ✗"
+                        state.forwardCheck == ForwardCheck.WRONG_AXIS -> "SUMBU TERTUKAR ✗"
                         else -> "Belum dites"
                     },
                     color = when (state.forwardCheck) {
                         ForwardCheck.OK -> PerisaiColors.Success
-                        ForwardCheck.REVERSED -> PerisaiColors.Danger
+                        ForwardCheck.REVERSED, ForwardCheck.WRONG_AXIS -> PerisaiColors.Danger
                         else -> PerisaiColors.OnSurface
                     },
                 )
+                if (!state.forwardTestRunning) {
+                    state.forwardTestOutcome?.let { Text("Tes terakhir: $it", style = hintStyle.copy(color = PerisaiColors.OnSurface)) }
+                }
             }
 
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                PilotButton("ULANGI", onClick = onReset, color = PerisaiColors.OnSurface, height = 32.dp)
+                PilotButton("ULANGI STIK", onClick = onReset, color = PerisaiColors.OnSurface, height = 32.dp)
                 PilotButton("TANDAI TIDAK TERBACA", onClick = onMarkUnreadable, color = PerisaiColors.Warning, height = 32.dp)
                 PilotButton(
                     "TES ARAH MAJU",

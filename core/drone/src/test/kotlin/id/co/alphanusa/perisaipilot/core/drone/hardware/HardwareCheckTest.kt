@@ -62,20 +62,40 @@ class BodyVelocityTest {
 
     @Test
     fun backward_when_facing_south_moving_north() = assertEquals(-1.0, bodyForwardMps(1.0, 0.0, 180.0), 1e-6)
+
+    @Test
+    fun right_when_facing_north_moving_east() = assertEquals(2.0, bodyRightMps(0.0, 2.0, 0.0), 1e-6)
+
+    @Test
+    fun left_when_facing_east_moving_north() = assertEquals(-1.0, bodyRightMps(1.0, 0.0, 90.0), 1e-6)
 }
+
+private fun ahead(vararg forward: Double) = forward.map { BodySpeed(forwardMps = it, rightMps = 0.0) }
 
 class ForwardJudgeTest {
     @Test
-    fun positive_is_ok() = assertEquals(ForwardCheck.OK, judgeForward(listOf(0.4, 0.5, 0.45)))
+    fun positive_is_ok() = assertEquals(ForwardCheck.OK, judgeForward(ahead(0.4, 0.5, 0.45)))
 
     @Test
-    fun negative_is_reversed() = assertEquals(ForwardCheck.REVERSED, judgeForward(listOf(-0.4, -0.5)))
+    fun negative_is_reversed() = assertEquals(ForwardCheck.REVERSED, judgeForward(ahead(-0.4, -0.5)))
 
     @Test
-    fun small_speeds_are_inconclusive() = assertEquals(ForwardCheck.INCONCLUSIVE, judgeForward(listOf(0.1, -0.05, 0.15)))
+    fun small_speeds_are_inconclusive() = assertEquals(ForwardCheck.INCONCLUSIVE, judgeForward(ahead(0.1, -0.05, 0.15)))
 
     @Test
     fun empty_is_inconclusive() = assertEquals(ForwardCheck.INCONCLUSIVE, judgeForward(emptyList()))
+
+    @Test
+    fun sideways_is_wrong_axis() = assertEquals(
+        ForwardCheck.WRONG_AXIS,
+        judgeForward(listOf(BodySpeed(0.05, 0.45), BodySpeed(0.0, 0.5))),
+    )
+
+    @Test
+    fun sideways_left_is_wrong_axis() = assertEquals(ForwardCheck.WRONG_AXIS, judgeForward(listOf(BodySpeed(0.02, -0.4))))
+
+    @Test
+    fun forward_with_small_drift_is_ok() = assertEquals(ForwardCheck.OK, judgeForward(listOf(BodySpeed(0.45, 0.1))))
 }
 
 class ForwardGuardTest {
@@ -90,4 +110,49 @@ class ForwardGuardTest {
 
     @Test
     fun off_stays_off() = assertFalse(forwardAllowed(false, live = true, check = ForwardCheck.OK))
+
+    @Test
+    fun wrong_axis_blocks_forward_in_live() = assertFalse(forwardAllowed(true, live = true, check = ForwardCheck.WRONG_AXIS))
+}
+
+class HardwareCheckResultsTest {
+    @Test
+    fun reset_sticks_keeps_forward_result() = assertEquals(
+        HardwareCheckResults(sticksReadable = null, forwardCheck = ForwardCheck.REVERSED),
+        HardwareCheckResults(sticksReadable = true, forwardCheck = ForwardCheck.REVERSED).resetSticks(),
+    )
+
+    @Test
+    fun cancelled_test_keeps_old_result() = assertEquals(
+        ForwardCheck.OK,
+        HardwareCheckResults(forwardCheck = ForwardCheck.OK).afterForwardTest(null).forwardCheck,
+    )
+
+    @Test
+    fun inconclusive_test_keeps_old_result() = assertEquals(
+        ForwardCheck.REVERSED,
+        HardwareCheckResults(forwardCheck = ForwardCheck.REVERSED).afterForwardTest(ForwardCheck.INCONCLUSIVE).forwardCheck,
+    )
+
+    @Test
+    fun conclusive_test_replaces_old_result() = assertEquals(
+        ForwardCheck.OK,
+        HardwareCheckResults(forwardCheck = ForwardCheck.REVERSED).afterForwardTest(ForwardCheck.OK).forwardCheck,
+    )
+}
+
+class ForwardTestOutcomeTest {
+    @Test
+    fun every_result_has_text() {
+        (ForwardCheck.entries + null).forEach { assertTrue(forwardTestOutcome(it).isNotBlank()) }
+    }
+
+    @Test
+    fun stopped_test_says_so() = assertTrue(forwardTestOutcome(null).contains("dihentikan"))
+
+    @Test
+    fun inconclusive_says_old_result_kept() = assertTrue(forwardTestOutcome(ForwardCheck.INCONCLUSIVE).contains("Hasil lama tidak berubah"))
+
+    @Test
+    fun wrong_axis_is_named() = assertTrue(forwardTestOutcome(ForwardCheck.WRONG_AXIS).contains("SUMBU TERTUKAR"))
 }

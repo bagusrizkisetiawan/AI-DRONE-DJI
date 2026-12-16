@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.view.Surface
 import id.co.alphanusa.perisaipilot.core.aipilot.DetectionSource
 import id.co.alphanusa.perisaipilot.core.aipilot.FlightCommandSink
+import id.co.alphanusa.perisaipilot.core.drone.hardware.BodySpeed
 import id.co.alphanusa.perisaipilot.core.drone.hardware.RcSticks
 import id.co.alphanusa.perisaipilot.core.model.DroneConnectionState
 import id.co.alphanusa.perisaipilot.core.model.DroneLinkMode
@@ -94,6 +95,12 @@ interface VendorSimulatorControl {
     val vendorSimulatorEnabled: StateFlow<Boolean>
 
     suspend fun setVendorSimulatorEnabled(enabled: Boolean): Result<Unit>
+
+    /**
+     * Baca ulang status DJI Simulator langsung dari drone (mis. setelah drone dinyalakan ulang)
+     * dan perbarui [vendorSimulatorEnabled]. Dipakai sebagai syarat tes arah maju.
+     */
+    fun refreshVendorSimulatorEnabled(): Boolean
 }
 
 /** Data mentah untuk panel Cek Perangkat. Hanya drone asli yang menyediakannya. */
@@ -101,8 +108,8 @@ interface HardwareProbe {
     /** Posisi stik RC, atau null kalau RC tidak tersambung atau belum terbaca. */
     val rcSticks: StateFlow<RcSticks?>
 
-    /** Kecepatan ke arah hidung drone (m/s), atau null kalau belum ada telemetri. */
-    val forwardSpeedMps: StateFlow<Double?>
+    /** Kecepatan relatif terhadap badan drone (maju dan ke kanan), atau null kalau belum ada telemetri. */
+    val bodySpeed: StateFlow<BodySpeed?>
 }
 
 class DroneActionException(message: String) : Exception(message)
