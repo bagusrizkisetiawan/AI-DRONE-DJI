@@ -46,8 +46,10 @@ fun PilotSettingsDialog(
     remoteConfig: RemoteConfig,
     vendorSimulatorAvailable: Boolean,
     vendorSimulatorEnabled: Boolean,
+    hardwareCheckAvailable: Boolean,
     onApply: (FollowConfig, RtspConfig, RemoteConfig) -> Unit,
     onVendorSimulator: (Boolean) -> Unit,
+    onHardwareCheck: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var follow by remember { mutableStateOf(followConfig) }
@@ -110,15 +112,27 @@ fun PilotSettingsDialog(
                 }
                 Text("Berlaku saat siaran dimulai ulang. Kosongkan username untuk tanpa autentikasi.", style = labelStyle)
 
-                if (vendorSimulatorAvailable) {
+                if (vendorSimulatorAvailable || hardwareCheckAvailable) {
                     HudDivider(vertical = false)
                     SectionTitle("DJI")
+                }
+                if (vendorSimulatorAvailable) {
                     SwitchRow(
                         title = "DJI Simulator",
                         subtitle = "Drone tersambung tetapi motor tidak berputar. Untuk uji Virtual Stick dengan drone di meja.",
                         checked = vendorSimulatorEnabled,
                         onChange = onVendorSimulator,
                     )
+                }
+                if (hardwareCheckAvailable) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Cek Perangkat", style = HudTextStyles.Value.copy(fontSize = 12.sp))
+                            Text("Stik RC terbaca saat Virtual Stick? Arah maju benar? Ulangi kalau ganti drone atau RC.", style = labelStyle)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        PilotButton("CEK PERANGKAT", onClick = onHardwareCheck, height = 32.dp)
+                    }
                 }
             }
 

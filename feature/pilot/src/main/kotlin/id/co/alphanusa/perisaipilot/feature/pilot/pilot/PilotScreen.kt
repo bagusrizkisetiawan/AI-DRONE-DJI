@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import id.co.alphanusa.perisaipilot.core.model.DroneLinkMode
 import id.co.alphanusa.perisaipilot.core.model.FlightStatus
 import id.co.alphanusa.perisaipilot.feature.pilot.components.AiPanel
 import id.co.alphanusa.perisaipilot.feature.pilot.components.DetectionOverlay
+import id.co.alphanusa.perisaipilot.feature.pilot.components.HardwareCheckDialog
 import id.co.alphanusa.perisaipilot.feature.pilot.components.PilotButton
 import id.co.alphanusa.perisaipilot.feature.pilot.components.PilotIconButton
 import id.co.alphanusa.perisaipilot.feature.pilot.components.PilotSettingsDialog
@@ -74,6 +76,7 @@ fun PilotScreen(
     }
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
+    var showHardwareCheck by remember { mutableStateOf(false) }
 
     val exit = {
         viewModel.disconnect()
@@ -137,6 +140,7 @@ fun PilotScreen(
             remoteConfig = ui.remoteConfig,
             vendorSimulatorAvailable = ui.vendorSimulatorAvailable,
             vendorSimulatorEnabled = ui.vendorSimulatorEnabled,
+            hardwareCheckAvailable = ui.hardwareCheckAvailable,
             onApply = { follow, rtspConfig, remoteConfig ->
                 viewModel.updateFollowConfig(follow)
                 viewModel.updateRtspConfig(rtspConfig)
@@ -144,7 +148,23 @@ fun PilotScreen(
                 showSettings = false
             },
             onVendorSimulator = viewModel::setVendorSimulator,
+            onHardwareCheck = { showHardwareCheck = true },
             onDismiss = { showSettings = false },
+        )
+    }
+
+    if (showHardwareCheck) {
+        DisposableEffect(Unit) {
+            viewModel.setHardwareDialogOpen(true)
+            onDispose { viewModel.setHardwareDialogOpen(false) }
+        }
+        val hardware by viewModel.hardware.collectAsStateWithLifecycle()
+        HardwareCheckDialog(
+            state = hardware,
+            onForwardTest = viewModel::startForwardTest,
+            onMarkUnreadable = viewModel::markSticksUnreadable,
+            onReset = viewModel::resetHardwareCheck,
+            onDismiss = { showHardwareCheck = false },
         )
     }
 }

@@ -12,9 +12,17 @@ import id.co.alphanusa.perisaipilot.core.aipilot.FollowConfig
 import id.co.alphanusa.perisaipilot.core.aipilot.PilotBrain
 import id.co.alphanusa.perisaipilot.core.aipilot.StickCommand
 import id.co.alphanusa.perisaipilot.core.drone.DroneHub
+import id.co.alphanusa.perisaipilot.core.drone.HardwareProbe
 import id.co.alphanusa.perisaipilot.core.drone.PilotDrone
 import id.co.alphanusa.perisaipilot.core.drone.VendorSimulatorControl
 import id.co.alphanusa.perisaipilot.core.drone.VirtualStickStatus
+import id.co.alphanusa.perisaipilot.core.drone.hardware.ForwardCheck
+import id.co.alphanusa.perisaipilot.core.drone.hardware.ForwardTestPreconditions
+import id.co.alphanusa.perisaipilot.core.drone.hardware.RcSticks
+import id.co.alphanusa.perisaipilot.core.drone.hardware.StickAxis
+import id.co.alphanusa.perisaipilot.core.drone.hardware.StickCoverage
+import id.co.alphanusa.perisaipilot.core.drone.hardware.forwardAllowed
+import id.co.alphanusa.perisaipilot.core.drone.hardware.runForwardDirectionTest
 import id.co.alphanusa.perisaipilot.core.model.DroneConnectionState
 import id.co.alphanusa.perisaipilot.core.model.DroneLinkMode
 import id.co.alphanusa.perisaipilot.core.model.DroneTelemetry
@@ -32,12 +40,15 @@ import id.co.alphanusa.perisaipilot.core.vision.MlKitDetectionSource
 import id.co.alphanusa.perisaipilot.core.vision.NoDetections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -67,6 +78,19 @@ data class PilotUiState(
     val message: UiMessage? = null,
     val vendorSimulatorAvailable: Boolean = false,
     val vendorSimulatorEnabled: Boolean = false,
+    /** Drone ini menyediakan data untuk panel Cek Perangkat (hanya drone asli). */
+    val hardwareCheckAvailable: Boolean = false,
+)
+
+/** Isi panel Cek Perangkat. */
+data class HardwareCheckUi(
+    val sticks: RcSticks? = null,
+    val virtualStickOn: Boolean = false,
+    val seenAxes: Set<StickAxis> = emptySet(),
+    val sticksReadable: Boolean? = null,
+    val forwardCheck: ForwardCheck? = null,
+    val forwardTestRunning: Boolean = false,
+    val forwardTestRefusal: String? = null,
 )
 
 data class UiMessage(val text: String, val isError: Boolean, val id: Long = System.nanoTime())
@@ -83,6 +107,7 @@ data class UiMessage(val text: String, val isError: Boolean, val id: Long = Syst
 class PilotViewModel @Inject constructor(
     private val hub: DroneHub,
     private val remoteSettings: RemoteAiSettings,
+    private val hardwareStore: HardwareCheckStore,
 ) : ViewModel() {
     /** Drone dipilih di layar koneksi; null bila proses dibuat ulang tanpa drone. */
     val drone: PilotDrone? = hub.drone.value
@@ -110,6 +135,7 @@ class PilotViewModel @Inject constructor(
             availableDetectors = if (drone?.groundTruth != null) DetectorKind.entries else listOf(DetectorKind.ML_KIT, DetectorKind.REMOTE),
             remoteConfig = remoteSettings.load(),
             vendorSimulatorAvailable = drone is VendorSimulatorControl,
+            hardwareCheckAvailable = drone is HardwareProbe,
         ),
     )
     val ui: StateFlow<PilotUiState> = _ui.asStateFlow()
@@ -127,6 +153,17 @@ class PilotViewModel @Inject constructor(
     val rtsp: StateFlow<RtspServerState> = drone?.streamServer?.state ?: MutableStateFlow(RtspServerState.Stopped)
 
     private var mlKit: MlKitDetectionSource? = null
+
+    // --- Cek Perangkat (state terpisah supaya gerak stik tidak menggambar ulang seluruh layar) ---
+
+    private val probe: HardwareProbe? = drone as? HardwareProbe
+    private val stickCoverage = StickCoverage()
+    private val _hardware = MutableStateFlow(
+        HardwareCheckUi(sticksReadable = hardwareStore.sticksReadable, forwardCheck = hardwareStore.forwardCheck),
+    )
+    val hardware: StateFlow<HardwareCheckUi> = _hardware.asStateFlow()
+    private var hardwareJob: Job? = null
+    private var forwardTestJob: Job? = null
 
     init {
         startBrain(_ui.value.detector)
@@ -265,7 +302,112 @@ class PilotViewModel @Inject constructor(
         }
     }
 
-    fun updateFollowConfig(config: FollowConfig) = brain.updateConfig(config)
+    /** Maju/mundur ditolak di drone asli kalau tes arah maju menyatakan arahnya terbalik. */
+    fun updateFollowConfig(config: FollowConfig) {
+        val live = drone?.mode == DroneLinkMode.LIVE
+        val allowed = forwardAllowed(config.allowForward, live, _hardware.value.forwardCheck)
+        if (config.allowForward && !allowed) {
+            notify("Arah maju terbalik, maju/mundur ditolak. Perbaiki pemetaan dulu", isError = true)
+        }
+        brain.updateConfig(config.copy(allowForward = allowed))
+    }
+
+    // --- Cek Perangkat ---
+
+    /** Data stik hanya dikumpulkan selama dialog Cek Perangkat terbuka. Menutup dialog membatalkan tes. */
+    fun setHardwareDialogOpen(open: Boolean) {
+        hardwareJob?.cancel()
+        hardwareJob = null
+        if (!open) {
+            cancelForwardTest()
+            return
+        }
+        val probe = probe ?: return
+        stickCoverage.reset()
+        _hardware.update { it.copy(seenAxes = emptySet()) }
+        hardwareJob = viewModelScope.launch {
+            launch {
+                combine(probe.rcSticks, virtualStick) { sticks, vs -> sticks to vs.enabled }.collect { (sticks, vsOn) ->
+                    stickCoverage.record(sticks, vsOn)
+                    _hardware.update { it.copy(sticks = sticks, virtualStickOn = vsOn, seenAxes = stickCoverage.seen) }
+                    if (stickCoverage.allSeen && _hardware.value.sticksReadable != true) {
+                        hardwareStore.sticksReadable = true
+                        _hardware.update { it.copy(sticksReadable = true) }
+                        notify("Stik RC terbaca saat Virtual Stick menyala", isError = false)
+                    }
+                }
+            }
+            launch {
+                combine(_ui, virtualStick, telemetry, ai) { ui, vs, t, ai ->
+                    ForwardTestPreconditions(
+                        vendorSimulatorOn = ui.vendorSimulatorEnabled,
+                        virtualStickOn = vs.enabled,
+                        flying = t.flightStatus in AIRBORNE,
+                        followOn = ai.followEnabled,
+                    ).refusal()
+                }.collect { refusal -> _hardware.update { it.copy(forwardTestRefusal = refusal) } }
+            }
+        }
+    }
+
+    fun markSticksUnreadable() {
+        hardwareStore.sticksReadable = false
+        _hardware.update { it.copy(sticksReadable = false) }
+    }
+
+    fun resetHardwareCheck() {
+        cancelForwardTest()
+        hardwareStore.sticksReadable = null
+        hardwareStore.forwardCheck = null
+        stickCoverage.reset()
+        _hardware.update { it.copy(sticksReadable = null, forwardCheck = null, seenAxes = emptySet()) }
+    }
+
+    /** Maju +0,5 m/s selama 2 dtk di DJI Simulator. Virtual Stick dilepas di tengah tes = tes batal. */
+    fun startForwardTest() {
+        val drone = drone ?: return
+        val probe = probe ?: return
+        if (forwardTestJob?.isActive == true) return
+        _hardware.value.forwardTestRefusal?.let { return notify(it, isError = true) }
+        forwardTestJob = viewModelScope.launch {
+            _hardware.update { it.copy(forwardTestRunning = true) }
+            try {
+                val test = async { runForwardDirectionTest(drone, probe.forwardSpeedMps) }
+                val stopper = launch {
+                    virtualStick.first { !it.enabled }
+                    test.cancel()
+                }
+                val result = runCatching { test.await() }.getOrNull()
+                stopper.cancel()
+                onForwardTestResult(result)
+            } finally {
+                _hardware.update { it.copy(forwardTestRunning = false) }
+            }
+        }
+    }
+
+    fun cancelForwardTest() {
+        forwardTestJob?.cancel()
+        forwardTestJob = null
+    }
+
+    private fun onForwardTestResult(result: ForwardCheck?) {
+        when (result) {
+            null -> notify("Tes arah maju dibatalkan, drone hover", isError = true)
+            ForwardCheck.INCONCLUSIVE -> notify("Hasil tidak jelas, ulangi", isError = true)
+            ForwardCheck.OK, ForwardCheck.REVERSED -> {
+                hardwareStore.forwardCheck = result
+                _hardware.update { it.copy(forwardCheck = result) }
+                if (result == ForwardCheck.OK) {
+                    notify("Arah maju benar: perintah maju menggerakkan drone ke depan", isError = false)
+                } else {
+                    val config = brain.state.value.config
+                    if (config.allowForward) brain.updateConfig(config.copy(allowForward = false))
+                    notify("Arah maju TERBALIK. Maju/mundur dimatikan sampai pemetaannya diperbaiki", isError = true)
+                }
+            }
+        }
+    }
 
     fun setDetector(kind: DetectorKind) {
         if (kind == _ui.value.detector || kind !in _ui.value.availableDetectors) return
