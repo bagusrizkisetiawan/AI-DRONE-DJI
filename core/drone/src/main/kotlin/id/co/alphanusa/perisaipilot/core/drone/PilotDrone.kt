@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.view.Surface
 import id.co.alphanusa.perisaipilot.core.aipilot.DetectionSource
 import id.co.alphanusa.perisaipilot.core.aipilot.FlightCommandSink
+import id.co.alphanusa.perisaipilot.core.drone.hardware.RcSticks
 import id.co.alphanusa.perisaipilot.core.model.DroneConnectionState
 import id.co.alphanusa.perisaipilot.core.model.DroneLinkMode
 import id.co.alphanusa.perisaipilot.core.model.DroneTelemetry
@@ -93,6 +94,15 @@ interface VendorSimulatorControl {
     val vendorSimulatorEnabled: StateFlow<Boolean>
 
     suspend fun setVendorSimulatorEnabled(enabled: Boolean): Result<Unit>
+}
+
+/** Data mentah untuk panel Cek Perangkat. Hanya drone asli yang menyediakannya. */
+interface HardwareProbe {
+    /** Posisi stik RC, atau null kalau RC tidak tersambung atau belum terbaca. */
+    val rcSticks: StateFlow<RcSticks?>
+
+    /** Kecepatan ke arah hidung drone (m/s), atau null kalau belum ada telemetri. */
+    val forwardSpeedMps: StateFlow<Double?>
 }
 
 class DroneActionException(message: String) : Exception(message)

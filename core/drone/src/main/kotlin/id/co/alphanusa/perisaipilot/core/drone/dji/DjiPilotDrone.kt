@@ -33,10 +33,13 @@ import id.co.alphanusa.perisaipilot.core.aipilot.DetectionSource
 import id.co.alphanusa.perisaipilot.core.aipilot.StickCommand
 import id.co.alphanusa.perisaipilot.core.aipilot.StickLimits
 import id.co.alphanusa.perisaipilot.core.drone.DroneActionException
+import id.co.alphanusa.perisaipilot.core.drone.HardwareProbe
 import id.co.alphanusa.perisaipilot.core.drone.PilotDrone
 import id.co.alphanusa.perisaipilot.core.drone.VendorSimulatorControl
 import id.co.alphanusa.perisaipilot.core.drone.VideoFrame
 import id.co.alphanusa.perisaipilot.core.drone.VirtualStickStatus
+import id.co.alphanusa.perisaipilot.core.drone.hardware.RcSticks
+import id.co.alphanusa.perisaipilot.core.drone.hardware.bodyForwardMps
 import id.co.alphanusa.perisaipilot.core.model.DroneConnectionState
 import id.co.alphanusa.perisaipilot.core.model.DroneDevice
 import id.co.alphanusa.perisaipilot.core.model.DroneLinkMode
@@ -79,7 +82,7 @@ import kotlin.math.sqrt
  * (sumbu Y). Dokumentasi DJI tidak konsisten soal ini — verifikasi di DJI
  * Simulator sebelum menyalakan "izinkan maju" di lapangan.
  */
-internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl {
+internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl, HardwareProbe {
     override val mode: DroneLinkMode = DroneLinkMode.LIVE
 
     private val _connection = MutableStateFlow<DroneConnectionState>(DroneConnectionState.Disconnected)
@@ -100,6 +103,21 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl {
 
     private val _vendorSimulator = MutableStateFlow(false)
     override val vendorSimulatorEnabled: StateFlow<Boolean> = _vendorSimulator.asStateFlow()
+
+    private val _rcSticks = MutableStateFlow<RcSticks?>(null)
+    override val rcSticks: StateFlow<RcSticks?> = _rcSticks.asStateFlow()
+
+    private val _forwardSpeed = MutableStateFlow<Double?>(null)
+    override val forwardSpeedMps: StateFlow<Double?> = _forwardSpeed.asStateFlow()
+
+    /** Nilai mentah stik: kiri ↔, kiri ↕, kanan ↔, kanan ↕ (−660..660). */
+    private val rawSticks = arrayOfNulls<Int>(STICK_KEYS.size)
+
+    @Volatile private var velocityNorth: Double? = null
+
+    @Volatile private var velocityEast: Double? = null
+
+    @Volatile private var yawDeg: Double? = null
 
     private val listenerHolder = Any()
     private var job: Job? = null
@@ -160,6 +178,9 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl {
         if (!DjiSdk.isRegistered) return
         runCatching {
             KeyManager.getInstance().cancelListen(listenerHolder)
+            rawSticks.fill(null)
+            _rcSticks.value = null
+            _forwardSpeed.value = null
             VirtualStickManager.getInstance().removeVirtualStickStateListener(virtualStickListener)
             if (_virtualStick.value.enabled) {
                 VirtualStickManager.getInstance().disableVirtualStick(noopCallback)
@@ -177,6 +198,13 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl {
         RemoteControllerKey.KeyConnection.create().observe { connected ->
             rcConnected = connected == true
             publishConnection()
+            publishSticks()
+        }
+        STICK_KEYS.forEachIndexed { index, key ->
+            key.create().observe { value ->
+                rawSticks[index] = value
+                publishSticks()
+            }
         }
         ProductKey.KeyProductType.create().observe { type ->
             type?.name?.takeUnless { it in UNKNOWN_PRODUCTS }?.let { productName = it }
@@ -202,6 +230,9 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl {
             if (velocity == null) return@observe
             val x = velocity.x ?: 0.0
             val y = velocity.y ?: 0.0
+            velocityNorth = x
+            velocityEast = y
+            publishForwardSpeed()
             // NED: z positif = turun.
             updateTelemetry {
                 it.copy(horizontalSpeedMps = sqrt(x * x + y * y).toFloat(), verticalSpeedMps = (-(velocity.z ?: 0.0)).toFloat())
@@ -209,6 +240,8 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl {
         }
         FlightControllerKey.KeyAircraftAttitude.create().observe { attitude ->
             if (attitude == null) return@observe
+            yawDeg = attitude.yaw
+            publishForwardSpeed()
             updateTelemetry {
                 it.copy(
                     attitude = it.attitude.copy(
@@ -225,6 +258,21 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl {
 
         VirtualStickManager.getInstance().setVirtualStickStateListener(virtualStickListener)
         _vendorSimulator.value = runCatching { SimulatorManager.getInstance().isSimulatorEnabled }.getOrDefault(false)
+    }
+
+    private fun publishSticks() {
+        _rcSticks.value = if (!rcConnected) {
+            null
+        } else {
+            RcSticks.fromRaw(rawSticks[0], rawSticks[1], rawSticks[2], rawSticks[3], SystemClock.elapsedRealtime())
+        }
+    }
+
+    private fun publishForwardSpeed() {
+        val north = velocityNorth
+        val east = velocityEast
+        val yaw = yawDeg
+        _forwardSpeed.value = if (north == null || east == null || yaw == null) null else bodyForwardMps(north, east, yaw)
     }
 
     /** Baca nilai sekarang (bila ada), lalu dengarkan perubahannya. */
@@ -414,6 +462,14 @@ internal class DjiPilotDrone : PilotDrone, VendorSimulatorControl {
         const val FRAME_INTERVAL_MS = 100L
         const val WATCHDOG_PERIOD_MS = 100L
         const val COMMAND_TIMEOUT_MS = 500L
+
+        /** Urutan sama dengan [RcSticks.fromRaw]: kiri ↔, kiri ↕, kanan ↔, kanan ↕. */
+        val STICK_KEYS = listOf(
+            RemoteControllerKey.KeyStickLeftHorizontal,
+            RemoteControllerKey.KeyStickLeftVertical,
+            RemoteControllerKey.KeyStickRightHorizontal,
+            RemoteControllerKey.KeyStickRightVertical,
+        )
 
         /** Nilai ProductType sebelum tipe pesawat terbaca. */
         val UNKNOWN_PRODUCTS = setOf("UNKNOWN", "UNRECOGNIZED")
