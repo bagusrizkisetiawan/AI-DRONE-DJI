@@ -22,7 +22,13 @@ enum class PilotStatus {
     /** Follow aktif dan target terlihat. */
     FOLLOWING,
 
-    /** Target tidak terlihat melewati batas waktu → hover. */
+    /** AI laptop sedang mencari target yang keluar frame (boleh berputar ke arah keluarnya). */
+    SEARCHING,
+
+    /** Ada orang yang mirip target, operator diminta mengonfirmasi → hover. */
+    CANDIDATE,
+
+    /** Target hilang: ponsel melewati batas waktu, atau AI laptop menyerah mencari (HILANG) → hover. */
     TARGET_LOST,
 
     /** Aliran deteksi berhenti (video putus / detektor macet) → hover. */
@@ -44,6 +50,14 @@ data class AiPilotState(
     val command: StickCommand = StickCommand.HOVER,
     val config: FollowConfig = FollowConfig(),
     val detectionFps: Float = 0f,
+    /** Sisa detik mencari (AI laptop, saat MENCARI/KANDIDAT). */
+    val searchLeftS: Float? = null,
+    /** Nomor orang yang mirip target, menunggu konfirmasi operator. */
+    val candidateId: Int? = null,
+    /** Ciri target, mis. "baju merah, celana hitam". */
+    val targetDescription: String? = null,
+    /** Saat target ditemukan lagi (untuk pesan DITEMUKAN LAGI). */
+    val reacquiredAtMs: Long? = null,
 )
 
 /**

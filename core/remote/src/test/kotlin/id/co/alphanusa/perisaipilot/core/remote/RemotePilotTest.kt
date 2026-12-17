@@ -23,9 +23,15 @@ class RemotePilotTest {
         override val connected = MutableStateFlow(false)
         override val messages = MutableSharedFlow<AiMessage>(extraBufferCapacity = 64)
         val sent = mutableListOf<AppMessage>()
+        val rejected = mutableListOf<Pair<Int, String>>()
 
         override fun send(message: AppMessage) {
             if (connected.value) sent += message
+        }
+
+        override fun reject(code: Int, reason: String) {
+            rejected += code to reason
+            connected.value = false
         }
     }
 
@@ -54,8 +60,13 @@ class RemotePilotTest {
 
     private fun tracks(lockedId: Int?, vararg boxes: RemoteBox) = AiMessage.Tracks(++seq, boxes.toList(), lockedId, fps = 15f)
 
-    private fun cmd(yaw: Float, forward: Float = 0f, target: AiTargetState = AiTargetState.TRACKING) =
-        AiMessage.Command(++seq, yaw, forward, target)
+    private fun cmd(yaw: Float, forward: Float = 0f, target: AiTargetState = AiTargetState.TRACKING, searchLeft: Float? = null) =
+        AiMessage.Command(++seq, yaw, forward, target, searchLeft)
+
+    private fun TestScope.cycle() {
+        advanceTimeBy(150)
+        runCurrent()
+    }
 
     /** Sambung, tampilkan dua orang, operator mengunci #2, AI mengonfirmasi, follow aktif. */
     private fun TestScope.following(config: FollowConfig = FollowConfig()): RemotePilot {
@@ -220,5 +231,109 @@ class RemotePilotTest {
         ai(tracks(null, person(2, 0.8f)))
         assertNull(pilot.state.value.lockedId)
         assertFalse(pilot.state.value.followEnabled)
+    }
+
+    @Test
+    fun `search_sends_yaw_only_when_following`() = runTest {
+        val pilot = following(FollowConfig(maxYawRateDps = 30f, allowForward = true))
+        ai(cmd(yaw = 40f, forward = 1f, target = AiTargetState.SEARCH, searchLeft = 18f))
+        cycle()
+        assertEquals(PilotStatus.SEARCHING, pilot.state.value.status)
+        assertEquals(StickCommand(yawRateDps = 30f), toDrone.last())
+        assertEquals(0f, toDrone.last().forwardMps)
+        assertEquals(18f, pilot.state.value.searchLeftS!!, 0.001f)
+    }
+
+    @Test
+    fun `search_hovers_when_follow_off`() = runTest {
+        val pilot = following()
+        assertTrue(pilot.setFollowEnabled(false))
+        ai(cmd(yaw = 20f, target = AiTargetState.SEARCH))
+        cycle()
+        assertEquals(PilotStatus.SEARCHING, pilot.state.value.status)
+        assertTrue(pilot.state.value.command.isHover)
+    }
+
+    @Test
+    fun `candidate_hovers`() = runTest {
+        val pilot = following()
+        ai(cmd(yaw = 20f, target = AiTargetState.CANDIDATE))
+        cycle()
+        assertEquals(PilotStatus.CANDIDATE, pilot.state.value.status)
+        assertTrue(toDrone.last().isHover)
+    }
+
+    @Test
+    fun `lost_turns_follow_off`() = runTest {
+        val pilot = following()
+        ai(cmd(yaw = 0f, target = AiTargetState.LOST))
+        cycle()
+        assertEquals(PilotStatus.TARGET_LOST, pilot.state.value.status)
+        assertFalse(pilot.state.value.followEnabled)
+        assertTrue(toDrone.last().isHover)
+        assertEquals(2, pilot.state.value.lockedId)
+    }
+
+    @Test
+    fun `old_protocol_is_rejected`() = runTest {
+        val pilot = newPilot()
+        connect()
+        ai(AiMessage.Hello("AI lama", protocol = 1))
+        assertEquals(RemoteControlServer.CLOSE_PROTOCOL, link.rejected.single().first)
+        assertTrue(link.rejected.single().second.contains("aplikasi 2, AI 1"))
+        assertEquals(1, pilot.stats.value.protocolMismatch)
+
+        connect()
+        ai(AiMessage.Hello("AI baru", protocol = 2))
+        assertNull(pilot.stats.value.protocolMismatch)
+        assertEquals(1, link.rejected.size)
+    }
+
+    @Test
+    fun `reacquired_sets_timestamp_once`() = runTest {
+        val pilot = following()
+        val target = RemoteTargetInfo("baju merah, celana hitam", reacquired = true)
+        advanceTimeBy(1_000)
+        ai(AiMessage.Tracks(++seq, listOf(person(2, 0.5f)), 2, 15f, candidateId = null, target = target))
+        val first = pilot.state.value.reacquiredAtMs
+        assertEquals(testScheduler.currentTime, first)
+        assertEquals("baju merah, celana hitam", pilot.state.value.targetDescription)
+        advanceTimeBy(500)
+        ai(AiMessage.Tracks(++seq, listOf(person(2, 0.5f)), 2, 15f, candidateId = null, target = target))
+        assertEquals(first, pilot.state.value.reacquiredAtMs)
+    }
+
+    @Test
+    fun `candidate_and_match_reach_the_screen`() = runTest {
+        val pilot = following()
+        val candidate = RemoteBox(-7, BoundingBox(0.1f, 0.3f, 0.2f, 0.75f), 0.9f, match = 0.72f, pending = true)
+        ai(AiMessage.Tracks(++seq, listOf(candidate), 2, 15f, candidateId = -7, target = RemoteTargetInfo(null, false)))
+        val state = pilot.state.value
+        assertEquals(-7, state.candidateId)
+        assertEquals(0.72f, state.tracks.single().match!!, 0.001f)
+        assertTrue(state.tracks.single().pending)
+    }
+
+    @Test
+    fun `tapping_pending_box_takes_the_number_the_ai_gives`() = runTest {
+        val pilot = newPilot()
+        connect()
+        val pending = RemoteBox(-9, BoundingBox(0.4f, 0.3f, 0.5f, 0.75f), 0.9f, pending = true)
+        ai(tracks(null, pending))
+        assertTrue(pilot.lockAt(0.45f, 0.5f))
+        assertEquals(AppMessage.Lock(-9, 0.45f, 0.5f), link.sent.last { it is AppMessage.Lock })
+        ai(tracks(4, person(4, 0.45f)))
+        assertEquals(4, pilot.state.value.lockedId)
+        assertEquals(4, pilot.state.value.lockedTarget?.id)
+    }
+
+    @Test
+    fun `tapping_candidate_keeps_the_target_number`() = runTest {
+        val pilot = following()
+        val candidate = RemoteBox(5, BoundingBox(0.1f, 0.3f, 0.2f, 0.75f), 0.9f, match = 0.72f)
+        ai(AiMessage.Tracks(++seq, listOf(candidate), 2, 15f, candidateId = 5))
+        assertTrue(pilot.lockAt(0.15f, 0.5f))
+        assertEquals(2, pilot.state.value.lockedId)
+        assertEquals(AppMessage.Lock(5, 0.15f, 0.5f), link.sent.last { it is AppMessage.Lock })
     }
 }

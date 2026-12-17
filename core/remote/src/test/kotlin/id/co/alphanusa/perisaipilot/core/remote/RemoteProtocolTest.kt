@@ -8,6 +8,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,6 +84,51 @@ class RemoteProtocolTest {
         val video = Json.parseToJsonElement(RemoteProtocol.encode(AppMessage.Video(listOf("rtsp://a/live")))).jsonObject
         assertEquals("rtsp://a/live", video["rtsp"]!!.jsonArray[0].jsonPrimitive.content)
         assertEquals("""{"type":"unlock"}""", RemoteProtocol.encode(AppMessage.Unlock))
+    }
+
+    @Test
+    fun `parses_v2_tracks_with_match_candidate_target`() {
+        val message = RemoteProtocol.decode(
+            """{"type":"tracks","seq":3,"locked":1,"candidate":5,
+                "target":{"colors":"baju merah, celana hitam","reacquired":true},
+                "boxes":[{"id":5,"x":0.1,"y":0.1,"w":0.2,"h":0.5,"conf":0.8,"match":0.723},
+                         {"id":6,"x":0.5,"y":0.1,"w":0.2,"h":0.5,"conf":0.8}]}""",
+        ) as AiMessage.Tracks
+        assertEquals(5, message.candidateId)
+        assertEquals(RemoteTargetInfo("baju merah, celana hitam", reacquired = true), message.target)
+        assertEquals(0.723f, message.boxes[0].match!!, 0.0001f)
+        assertNull(message.boxes[1].match)
+        assertFalse(message.boxes[0].pending)
+
+        val plain = RemoteProtocol.decode("""{"type":"tracks","seq":4,"locked":null,"candidate":null,"boxes":[]}""") as AiMessage.Tracks
+        assertNull(plain.candidateId)
+        assertNull(plain.target)
+    }
+
+    @Test
+    fun `parses_pending_box`() {
+        val message = RemoteProtocol.decode(
+            """{"type":"tracks","seq":1,"boxes":[{"id":-9,"x":0.1,"y":0.1,"w":0.2,"h":0.5,"pending":true}]}""",
+        ) as AiMessage.Tracks
+        assertEquals(-9, message.boxes[0].id)
+        assertTrue(message.boxes[0].pending)
+    }
+
+    @Test
+    fun `parses_search_and_candidate_states`() {
+        val search = RemoteProtocol.decode("""{"type":"cmd","seq":5,"yaw":15,"forward":0,"state":"search","searchLeft":17.5}""") as AiMessage.Command
+        assertEquals(AiTargetState.SEARCH, search.target)
+        assertEquals(17.5f, search.searchLeftS!!, 0.001f)
+        val candidate = RemoteProtocol.decode("""{"type":"cmd","seq":6,"yaw":0,"state":"candidate"}""") as AiMessage.Command
+        assertEquals(AiTargetState.CANDIDATE, candidate.target)
+        assertNull(candidate.searchLeftS)
+    }
+
+    @Test
+    fun `hello_announces_protocol_2`() {
+        val hello = Json.parseToJsonElement(RemoteProtocol.encode(AppMessage.Hello(15, RemoteLimits(30f, 1f, false)))).jsonObject
+        assertEquals(2, hello["protocol"]!!.jsonPrimitive.int)
+        assertEquals(2, RemoteProtocol.VERSION)
     }
 
     @Test

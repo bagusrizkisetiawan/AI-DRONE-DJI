@@ -347,6 +347,8 @@ fun PilotStatus.presentation(): Pair<String, Color> = when (this) {
     PilotStatus.NO_TARGET -> "CARI TARGET" to PerisaiColors.OnSurface.copy(alpha = 0.7f)
     PilotStatus.LOCKED -> "TERKUNCI" to PerisaiColors.Warning
     PilotStatus.FOLLOWING -> "MENGIKUTI" to PerisaiColors.Success
+    PilotStatus.SEARCHING -> "MENCARI" to PerisaiColors.Warning
+    PilotStatus.CANDIDATE -> "KANDIDAT?" to PerisaiColors.Warning
     PilotStatus.TARGET_LOST -> "TARGET HILANG" to PerisaiColors.Danger
     PilotStatus.VIDEO_STALE -> "VIDEO PUTUS" to PerisaiColors.Danger
     PilotStatus.LINK_LOST -> "AI TERPUTUS" to PerisaiColors.Danger

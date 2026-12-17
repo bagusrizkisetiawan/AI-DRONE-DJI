@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
@@ -14,10 +15,14 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /*
- * Protokol WebSocket aplikasi ↔ AI laptop, versi 1. Setiap pesan = satu frame
+ * Protokol WebSocket aplikasi ↔ AI laptop, versi 2. Setiap pesan = satu frame
  * teks JSON dengan field "type". Koordinat kotak dan titik sentuh ternormalisasi
  * 0..1 terhadap frame video (x,y = pojok kiri atas). Spesifikasi lengkap ada di
  * ai_laptop/README.md.
+ *
+ * Versi 2: ID kotak adalah nomor tetap dari Galeri Orang di laptop (negatif +
+ * `pending` untuk kotak yang belum dikenal), ditambah `match`, `candidate`,
+ * `target`, `searchLeft`, dan keadaan `search`/`candidate`.
  */
 
 /** Keadaan target menurut AI laptop. */
@@ -28,7 +33,13 @@ enum class AiTargetState(val wire: String) {
     /** Target terkunci dan terlihat. */
     TRACKING("tracking"),
 
-    /** Target terkunci tetapi tidak terlihat. */
+    /** Target keluar frame; AI mencarinya (≤ 20 dtk). */
+    SEARCH("search"),
+
+    /** Ada orang mirip target; AI menunggu konfirmasi operator. */
+    CANDIDATE("candidate"),
+
+    /** AI menyerah mencari (HILANG). */
     LOST("lost"),
 
     /** Video RTSP ke AI putus/macet. */
@@ -54,6 +65,8 @@ sealed interface AiMessage {
         val yawRateDps: Float,
         val forwardMps: Float,
         val target: AiTargetState,
+        /** Sisa detik mencari, saat [AiTargetState.SEARCH]/[AiTargetState.CANDIDATE]. */
+        val searchLeftS: Float? = null,
     ) : AiMessage
 
     /** Orang yang terlihat AI di frame terakhir, plus ID yang sedang dikunci AI. */
@@ -62,10 +75,25 @@ sealed interface AiMessage {
         val boxes: List<RemoteBox>,
         val lockedId: Int?,
         val fps: Float?,
+        /** Nomor orang yang mirip target (menunggu konfirmasi), null bila tidak ada. */
+        val candidateId: Int? = null,
+        /** Keterangan target; null bila AI tidak mengunci siapa pun. */
+        val target: RemoteTargetInfo? = null,
     ) : AiMessage
 }
 
-data class RemoteBox(val id: Int, val box: BoundingBox, val confidence: Float)
+data class RemoteBox(
+    val id: Int,
+    val box: BoundingBox,
+    val confidence: Float,
+    /** Kemiripan dengan target 0..1. */
+    val match: Float? = null,
+    /** Belum dikenal (nomor sementara negatif). */
+    val pending: Boolean = false,
+)
+
+/** Ciri target ("baju merah, celana hitam") dan apakah baru saja ditemukan lagi. */
+data class RemoteTargetInfo(val colors: String?, val reacquired: Boolean)
 
 /** Pesan aplikasi → AI laptop. */
 sealed interface AppMessage {
@@ -96,10 +124,13 @@ data class DroneSnapshot(
 )
 
 object RemoteProtocol {
-    const val VERSION = 1
+    const val VERSION = 2
 
     /** Batas jumlah kotak per pesan; sisanya diabaikan. */
     private const val MAX_BOXES = 64
+
+    /** Batas panjang teks dari AI yang ditampilkan di layar. */
+    private const val MAX_TEXT = 80
 
     /** Pesan dari AI. Null bila bukan JSON, tipe tidak dikenal, atau angkanya tidak valid. */
     fun decode(text: String): AiMessage? = runCatching {
@@ -115,6 +146,7 @@ object RemoteProtocol {
                 forwardMps = json.number("forward")?.toFloat() ?: 0f,
                 // Tanpa keadaan yang jelas → anggap belum ada target (aplikasi hover).
                 target = AiTargetState.fromWire(json.string("state")) ?: AiTargetState.NONE,
+                searchLeftS = json.number("searchLeft")?.toFloat()?.coerceAtLeast(0f),
             )
             "tracks" -> AiMessage.Tracks(
                 seq = json.number("seq")?.toLong() ?: 0L,
@@ -123,6 +155,10 @@ object RemoteProtocol {
                     .mapNotNull { (it as? JsonObject)?.toBox() },
                 lockedId = json.number("locked")?.toInt(),
                 fps = json.number("fps")?.toFloat(),
+                candidateId = json.number("candidate")?.toInt(),
+                target = (json["target"] as? JsonObject)?.let {
+                    RemoteTargetInfo(colors = it.string("colors")?.take(MAX_TEXT), reacquired = it.bool("reacquired") ?: false)
+                },
             )
             else -> null
         }
@@ -176,10 +212,18 @@ object RemoteProtocol {
         if (w <= 0f || h <= 0f) return null
         val box = BoundingBox(x, y, x + w, y + h).clamped()
         if (box.width <= 0f || box.height <= 0f) return null
-        return RemoteBox(id, box, (number("conf")?.toFloat() ?: 1f).coerceIn(0f, 1f))
+        return RemoteBox(
+            id = id,
+            box = box,
+            confidence = (number("conf")?.toFloat() ?: 1f).coerceIn(0f, 1f),
+            match = number("match")?.toFloat()?.coerceIn(0f, 1f),
+            pending = bool("pending") ?: false,
+        )
     }
 
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
 
     /** Angka hingga (NaN/Infinity dan string ditolak). */
     private fun JsonObject.number(key: String): Double? =

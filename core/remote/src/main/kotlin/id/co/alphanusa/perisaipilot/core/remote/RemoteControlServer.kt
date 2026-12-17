@@ -64,6 +64,9 @@ interface RemoteLink {
 
     /** Kirim ke AI yang tersambung; diam saja bila tidak ada. */
     fun send(message: AppMessage)
+
+    /** Tutup sambungan AI yang sedang tersambung dengan [code] dan [reason]. */
+    fun reject(code: Int, reason: String)
 }
 
 /**
@@ -116,6 +119,10 @@ class RemoteControlServer(
 
     override fun send(message: AppMessage) {
         currentServer?.sendText(RemoteProtocol.encode(message))
+    }
+
+    override fun reject(code: Int, reason: String) {
+        currentServer?.closeActive(code, reason)
     }
 
     private inner class Server(private val config: RemoteConfig) : WebSocketServer(InetSocketAddress(config.port)) {
@@ -178,6 +185,11 @@ class RemoteControlServer(
             if (conn.isOpen) runCatching { conn.send(text) }
         }
 
+        fun closeActive(code: Int, reason: String) {
+            val conn = active ?: return
+            runCatching { conn.close(code, reason) }
+        }
+
         fun shutdown() {
             runCatching { stop(STOP_TIMEOUT_MS) }
         }
@@ -197,6 +209,9 @@ class RemoteControlServer(
 
         /** Sudah ada AI lain yang tersambung. */
         const val CLOSE_BUSY = 4409
+
+        /** Versi protokol AI berbeda dengan aplikasi. */
+        const val CLOSE_PROTOCOL = 4426
 
         private const val LOST_TIMEOUT_S = 3
         private const val STOP_TIMEOUT_MS = 500

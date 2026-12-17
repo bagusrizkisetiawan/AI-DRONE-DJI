@@ -30,6 +30,8 @@ data class RemoteLinkStats(
     val commandRateHz: Float = 0f,
     /** Umur perintah terakhir saat dicek (ms); null = belum ada perintah. */
     val commandAgeMs: Long? = null,
+    /** Versi protokol AI terakhir yang ditolak karena berbeda; null = tidak ada. */
+    val protocolMismatch: Int? = null,
 )
 
 /**
@@ -42,6 +44,9 @@ data class RemoteLinkStats(
  * 4. Batas di [FollowConfig] (laju putar, maju/mundur boleh atau tidak) dan
  *    [StickLimits.PROTOTYPE] berlaku apa pun isi perintah AI.
  * 5. AI terputus → follow mati dan kunci dilepas (ID dari AI tidak berlaku lagi).
+ * 6. AI mencari target (MENCARI) → hanya putar yang diteruskan, tanpa maju.
+ *    KANDIDAT → hover. HILANG → hover dan follow dimatikan.
+ * 7. AI dengan versi protokol berbeda ditolak (kode 4426).
  *
  * Perintah ke drone dikirim dari loop ponsel sendiri pada laju tetap, bukan
  * langsung saat pesan tiba, supaya Virtual Stick tetap mendapat aliran 5..25 Hz.
@@ -65,6 +70,11 @@ class RemotePilot(
     @Volatile private var lastTracksAtMs = NEVER
 
     @Volatile private var lastSeq = -1L
+
+    /** Nomor yang terakhir dilaporkan dikunci AI. */
+    @Volatile private var lastAiLockedId: Int? = null
+
+    @Volatile private var lastReacquired = false
 
     /** Kunci/lepas yang diminta operator tetapi belum dikonfirmasi AI. */
     @Volatile private var pending: PendingLock? = null
@@ -96,16 +106,35 @@ class RemotePilot(
     override fun lockAt(x: Float, y: Float): Boolean {
         if (!link.connected.value) return false
         // Pilih dari kotak yang sedang dilihat operator; AI mengunci ID itu.
-        val target = pickTarget(_state.value.tracks, x, y) ?: return false
-        pending = PendingLock(target.id, clock() + PENDING_MS)
-        _state.update { it.copy(lockedId = target.id, lockedTarget = target, status = PilotStatus.LOCKED) }
+        val snapshot = _state.value
+        val target = pickTarget(snapshot.tracks, x, y) ?: return false
+        val confirming = snapshot.lockedId != null && target.id == snapshot.candidateId
+        pending = when {
+            // Konfirmasi kandidat: AI memberi kotak itu nomor target, nomor kunci tidak berubah.
+            confirming -> PendingLock(snapshot.lockedId, setOf(snapshot.lockedId), lastAiLockedId, clock() + PENDING_MS)
+            // Kotak belum dikenal: AI memberinya nomor baru, apa pun nomornya.
+            target.pending || target.id < 0 -> PendingLock(target.id, expected = null, lastAiLockedId, clock() + PENDING_MS)
+            else -> PendingLock(target.id, setOf(target.id), lastAiLockedId, clock() + PENDING_MS)
+        }
+        val shownId = if (confirming) snapshot.lockedId else target.id
+        _state.update { it.copy(lockedId = shownId, lockedTarget = target, status = PilotStatus.LOCKED) }
         link.send(AppMessage.Lock(target.id, x, y))
         return true
     }
 
     override fun unlock() {
-        pending = PendingLock(null, clock() + PENDING_MS)
-        _state.update { it.copy(lockedId = null, lockedTarget = null, followEnabled = false, status = PilotStatus.NO_TARGET) }
+        pending = PendingLock(null, setOf(null), lastAiLockedId, clock() + PENDING_MS)
+        _state.update {
+            it.copy(
+                lockedId = null,
+                lockedTarget = null,
+                followEnabled = false,
+                status = PilotStatus.NO_TARGET,
+                candidateId = null,
+                targetDescription = null,
+                searchLeftS = null,
+            )
+        }
         link.send(AppMessage.Unlock)
     }
 
@@ -138,6 +167,8 @@ class RemotePilot(
         lastCommand = null
         lastCommandAtMs = NEVER
         lastTracksAtMs = NEVER
+        lastAiLockedId = null
+        lastReacquired = false
         pending = null
         _state.update {
             it.copy(
@@ -146,9 +177,14 @@ class RemotePilot(
                 lockedTarget = null,
                 followEnabled = false,
                 detectionFps = 0f,
+                searchLeftS = null,
+                candidateId = null,
+                targetDescription = null,
+                reacquiredAtMs = null,
             )
         }
-        _stats.value = RemoteLinkStats()
+        // Penolakan versi tetap ditampilkan sampai AI dengan versi yang benar menyapa.
+        _stats.value = RemoteLinkStats(protocolMismatch = _stats.value.protocolMismatch)
         if (connected) {
             val config = _state.value.config
             link.send(AppMessage.Hello(config.commandRateHz, config.limits()))
@@ -160,7 +196,7 @@ class RemotePilot(
     private fun onMessage(message: AiMessage) {
         val now = clock()
         when (message) {
-            is AiMessage.Hello -> _stats.update { it.copy(aiName = message.name) }
+            is AiMessage.Hello -> onHello(message)
             is AiMessage.Command -> {
                 // TCP menjaga urutan, tetapi seq tetap dicek supaya pesan ganda/ulang tidak dipakai.
                 if (message.seq <= lastSeq) return
@@ -168,25 +204,55 @@ class RemotePilot(
                 lastCommand = message
                 lastCommandAtMs = now
                 commandMeter.tick(now)?.let { rate -> _stats.update { it.copy(commandRateHz = rate) } }
+                if (_state.value.searchLeftS != message.searchLeftS) {
+                    _state.update { it.copy(searchLeftS = message.searchLeftS) }
+                }
             }
             is AiMessage.Tracks -> onTracks(message, now)
         }
     }
 
+    private fun onHello(message: AiMessage.Hello) {
+        if (message.protocol != RemoteProtocol.VERSION) {
+            _stats.update { it.copy(aiName = message.name, protocolMismatch = message.protocol) }
+            link.reject(
+                RemoteControlServer.CLOSE_PROTOCOL,
+                "versi protokol beda: aplikasi ${RemoteProtocol.VERSION}, AI ${message.protocol}",
+            )
+            return
+        }
+        _stats.update { it.copy(aiName = message.name, protocolMismatch = null) }
+    }
+
     private fun onTracks(message: AiMessage.Tracks, now: Long) {
         lastTracksAtMs = now
-        val tracks = message.boxes.map { TrackedObject(it.id, it.box, it.confidence, LABEL_PERSON, lastSeenMs = now, hits = 1) }
+        lastAiLockedId = message.lockedId
+        val tracks = message.boxes.map {
+            TrackedObject(
+                id = it.id,
+                box = it.box,
+                confidence = it.confidence,
+                label = LABEL_PERSON,
+                lastSeenMs = now,
+                hits = 1,
+                match = it.match,
+                pending = it.pending,
+            )
+        }
         val fps = fpsMeter.tick(now)
+        val reacquired = message.target?.reacquired == true
+        val reacquiredNow = reacquired && !lastReacquired
+        lastReacquired = reacquired
 
         val request = pending
         val lockedId = when {
             request == null -> message.lockedId
-            message.lockedId == request.id -> {
+            request.confirmedBy(message.lockedId) -> {
                 pending = null
                 message.lockedId
             }
             // AI belum memproses permintaan operator: pertahankan pilihan operator.
-            now < request.deadlineMs -> request.id
+            now < request.deadlineMs -> request.shownId
             // AI tidak menemukan orang itu (atau menolaknya): ikuti AI.
             else -> {
                 pending = null
@@ -203,6 +269,13 @@ class RemotePilot(
                 // AI melepas kunci (mis. operator laptop menekan U) → follow ikut mati.
                 followEnabled = state.followEnabled && lockedId != null,
                 detectionFps = fps ?: state.detectionFps,
+                candidateId = if (lockedId == null) null else message.candidateId,
+                targetDescription = if (lockedId == null) null else message.target?.colors,
+                reacquiredAtMs = when {
+                    lockedId == null -> null
+                    reacquiredNow -> now
+                    else -> state.reacquiredAtMs
+                },
             )
         }
     }
@@ -219,6 +292,8 @@ class RemotePilot(
                     status = decision.status,
                     command = decision.command,
                     tracks = if (tracksStale) emptyList() else it.tracks,
+                    // HILANG: follow dimatikan; operator memilih lagi lalu menekan MULAI FOLLOW.
+                    followEnabled = it.followEnabled && decision.status != PilotStatus.TARGET_LOST,
                 )
             }
             _stats.update { it.copy(commandAgeMs = if (lastCommand == null) null else now - lastCommandAtMs) }
@@ -244,6 +319,13 @@ class RemotePilot(
         return when (command.target) {
             AiTargetState.STALE -> Decision(PilotStatus.VIDEO_STALE, StickCommand.HOVER)
             AiTargetState.LOST -> Decision(PilotStatus.TARGET_LOST, StickCommand.HOVER)
+            AiTargetState.CANDIDATE -> Decision(PilotStatus.CANDIDATE, StickCommand.HOVER)
+            // Mencari: hanya putar ke arah target keluar, tanpa maju/mundur.
+            AiTargetState.SEARCH -> if (state.followEnabled) {
+                Decision(PilotStatus.SEARCHING, command.searchTurn(state.config))
+            } else {
+                Decision(PilotStatus.SEARCHING, StickCommand.HOVER)
+            }
             // AI belum mengunci (permintaan kunci masih di jalan).
             AiTargetState.NONE -> Decision(PilotStatus.LOCKED, StickCommand.HOVER)
             AiTargetState.TRACKING -> if (state.followEnabled) {
@@ -269,7 +351,15 @@ class RemotePilot(
 
     internal data class Decision(val status: PilotStatus, val command: StickCommand)
 
-    private data class PendingLock(val id: Int?, val deadlineMs: Long)
+    /**
+     * Permintaan kunci/lepas operator yang belum dikonfirmasi AI.
+     * [shownId] = nomor yang ditampilkan sementara. [expected] = nomor kunci AI yang
+     * berarti permintaan sudah diproses; null = nomor baru apa pun (kotak belum dikenal).
+     */
+    private data class PendingLock(val shownId: Int?, val expected: Set<Int?>?, val previousAiLock: Int?, val deadlineMs: Long) {
+        fun confirmedBy(aiLock: Int?): Boolean =
+            if (expected != null) aiLock in expected else aiLock != null && aiLock != previousAiLock
+    }
 
     companion object {
         /** Perintah AI lebih tua dari ini dianggap basi → hover. */
@@ -295,6 +385,10 @@ internal fun AiMessage.Command.limited(config: FollowConfig): StickCommand {
         yawRateDps = yawRateDps.coerceIn(-config.maxYawRateDps, config.maxYawRateDps),
     ).clamped(StickLimits.PROTOTYPE)
 }
+
+/** Putar cari: hanya yaw, dipotong ke batas operator; maju selalu 0. */
+internal fun AiMessage.Command.searchTurn(config: FollowConfig): StickCommand =
+    StickCommand(yawRateDps = yawRateDps.coerceIn(-config.maxYawRateDps, config.maxYawRateDps)).clamped(StickLimits.PROTOTYPE)
 
 internal fun FollowConfig.limits() = RemoteLimits(
     maxYawRateDps = maxYawRateDps,

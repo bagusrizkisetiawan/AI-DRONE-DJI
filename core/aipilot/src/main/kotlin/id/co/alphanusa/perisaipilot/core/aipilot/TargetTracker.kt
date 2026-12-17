@@ -10,6 +10,10 @@ data class TrackedObject(
     val lastSeenMs: Long,
     /** Berapa frame objek ini sudah cocok. */
     val hits: Int,
+    /** Kemiripan dengan target 0..1 (AI laptop, saat mencari). */
+    val match: Float? = null,
+    /** Belum dikenal: AI laptop belum memutuskan nomornya (label `#?`). */
+    val pending: Boolean = false,
 )
 
 /**
