@@ -24,7 +24,7 @@
           <p><strong>Orang di kanan layar → putar kanan. Makin jauh dari tengah → makin cepat putarnya.</strong> Orang terlihat kecil (jauh) → maju. Orang terlihat besar (dekat) → mundur. Semua hasilnya lalu dibatasi supaya tidak terlalu cepat.</p>
         </div>
 
-        <p>Di mode <strong>LAPTOP</strong>, semua hitungan di halaman ini berjalan di laptop (Python, <code>ai_laptop/perisai_ai/tracker.py</code> dan <code>follow.py</code>), memakai kotak orang dari <a href="model.html">model YOLO</a>. Di mode ML KIT, hitungan yang sama berjalan di HP (Kotlin, <code>core/aipilot</code>). Angka dan rumusnya identik.</p>
+        <p>Di mode <strong>LAPTOP</strong>, hitungan di halaman ini berjalan di laptop (Python, <code>ai_laptop/perisai_ai/</code>: <code>person_gallery.py</code>, <code>hunter.py</code>, dan <code>follow.py</code>), memakai kotak orang dari <a href="model.html">model YOLO</a>. Di mode ML KIT, rumus putar dan maju yang sama berjalan di HP (Kotlin, <code>core/aipilot</code>), tapi tanpa nomor tetap dan tanpa pencarian (bagian 2 berlaku di sana).</p>
 
         <h2 id="koordinat">1. Koordinat dari 0 sampai 1</h2>
         <p>Ukuran video berbeda-beda (640×360, 1280×720, ...). Supaya rumusnya sama untuk semua ukuran, posisi di layar <strong>dinormalkan</strong>: kiri = 0, kanan = 1, atas = 0, bawah = 1.</p>
@@ -40,8 +40,8 @@
           </ul>
         </div>
 
-        <h2 id="tracker">2. Tracker: orang #4 tetap orang #4</h2>
-        <p>Detektor hanya bilang "ada orang di sini" tanpa nama. Tracker memberi setiap orang <strong>nomor (ID)</strong> dan menjaga nomornya tetap sama dari frame ke frame. Caranya: kotak baru dicocokkan dengan kotak lama yang paling bertumpuk.</p>
+        <h2 id="tracker">2. Tracker sederhana (mode ML KIT)</h2>
+        <p>Detektor hanya bilang "ada orang di sini" tanpa nama. Tracker memberi setiap orang <strong>nomor (ID)</strong> dan menjaga nomornya tetap sama dari frame ke frame. Caranya: kotak baru dicocokkan dengan kotak lama yang paling bertumpuk. Di mode LAPTOP, tugas ini dikerjakan tracker BoT-SORT yang juga memperhitungkan gerak kamera, lalu Galeri Orang (bagian 3) yang membuat nomornya tetap.</p>
 
         <h3>IoU (seberapa bertumpuk dua kotak)</h3>
         <div class="pp-formula">IoU = luas irisan ÷ luas gabungan &nbsp;&nbsp; (0 = tidak bersentuhan, 1 = sama persis)</div>
@@ -70,17 +70,92 @@
           <li>Kotak yang tidak cocok dengan siapa pun mendapat ID baru.</li>
           <li>Orang yang tidak terlihat lebih dari <strong>2 detik</strong> dihapus. Kalau muncul lagi, ia mendapat ID baru dan harus dikunci ulang.</li>
         </ul>
-        <p>Nomor ini yang tampil sebagai <code>#3</code> di label kotak. Nomornya terus bertambah dan tidak pernah dipakai ulang. Jadi kalau sudah sampai <code>#90</code>, artinya tracker sudah sering kehilangan orang, misalnya karena orangnya sangat dekat ke kamera, bergerak cepat, tertutup, atau videonya lambat. Kalau ID orang yang dikunci berganti, kuncinya lepas dan orang itu harus diketuk lagi.</p>
+        <p>Di mode ML KIT, nomor ini yang tampil sebagai <code>#3</code> di label kotak. Nomornya terus bertambah dan tidak pernah dipakai ulang. Jadi kalau sudah sampai <code>#90</code>, artinya tracker sudah sering kehilangan orang. Kalau ID orang yang dikunci berganti, kuncinya lepas dan orang itu harus diketuk lagi. Mode LAPTOP tidak punya masalah ini karena memakai nomor tetap.</p>
 
-        <h2 id="kunci">3. Mengunci target dengan ketukan</h2>
+        <h2 id="galeri">3. Nomor tetap (Galeri Orang)</h2>
+        <p>BoT-SORT memberi nomor sementara. Kalau orang hilang lebih dari sekitar 2 detik, nomor sementaranya ikut hilang. <strong>Galeri Orang</strong> menyimpan ciri setiap orang yang pernah terlihat, lalu memetakan nomor sementara ke <strong>nomor tetap</strong>. Nomor tetap inilah yang tampil di layar.</p>
+        <ol class="pp-steps">
+          <li><strong>Kotak baru muncul</strong> → berlabel <code>#?</code>. AI menghitung <a href="#cocok">skor kecocokan</a> kotak itu dengan setiap orang di galeri yang sedang tidak terlihat.</li>
+          <li><strong>Nomor lama dipakai lagi</strong> hanya kalau semua syarat ini terpenuhi:
+            <ul>
+              <li>skor tertinggi <strong>≥ 0,75</strong>,</li>
+              <li>unggul <strong>≥ 0,15</strong> dari orang kedua di galeri,</li>
+              <li>unggul <strong>≥ 0,15</strong> dari kotak lain yang juga mirip orang itu (supaya dua orang mirip tidak berebut satu nomor),</li>
+              <li>orang yang sama menang <strong>3 frame berturut-turut</strong>.</li>
+            </ul>
+          </li>
+          <li><strong>Kalau dalam 1 detik syarat itu tidak terpenuhi</strong> → kotak mendapat <strong>nomor baru</strong>. Prinsipnya: kalau ragu, lebih baik nomor baru daripada nomor orang lain.</li>
+          <li><strong>Penjaga tukar:</strong> setiap 0,5 detik, kotak bernomor dicek lagi. Kalau skornya terhadap pemilik nomor di bawah 0,5 sebanyak 3 kali berturut-turut, nomornya dicabut dan kotak kembali menjadi <code>#?</code>.</li>
+        </ol>
+        <div class="pp-note">
+          <div class="pp-note-title">Contoh</div>
+          <p>Galeri ingat #2 (baju merah) dan #5 (baju biru). Seseorang masuk dari kiri, berlabel <code>#?</code>.</p>
+          <ul class="mb-0">
+            <li>Skor terhadap #2 = <strong>0,82</strong>, terhadap #5 = <strong>0,41</strong>.</li>
+            <li>0,82 ≥ 0,75 ✓. Unggul 0,82 − 0,41 = 0,41 ≥ 0,15 ✓.</li>
+            <li>Tiga frame berturut-turut hasilnya sama (sekitar 0,2 detik pada 14 fps) → kotak itu menjadi <strong>#2</strong> lagi.</li>
+          </ul>
+        </div>
+        <h3>Ciri yang disimpan</h3>
+        <ul>
+          <li>Ciri hanya diambil dari <strong>kotak yang jelas</strong>: keyakinan YOLO ≥ 60%, tinggi kotak ≥ 8% layar, tidak menyentuh tepi gambar, dan tidak bertumpuk dengan orang lain (IoU &lt; 0,1). Ini supaya ciri seseorang tidak tercampur orang lain saat berpapasan.</li>
+          <li>Paling banyak 2 sampel per detik dan 20 sampel per orang.</li>
+          <li>Paling banyak 50 orang diingat. Orang yang 10 menit tidak terlihat dilupakan, kecuali target yang sedang dikunci.</li>
+          <li>Semuanya hanya di memori laptop selama program berjalan.</li>
+        </ul>
+
+        <h2 id="cocok">4. Skor kecocokan</h2>
+        <p>Skor mengukur seberapa mirip satu kotak dengan ingatan tentang seseorang, dari 0 (beda total) sampai 1 (sama persis). Isinya dua bagian:</p>
+        <div class="pp-formula">skor = 0,7 × rupa + 0,3 × warna</div>
+        <ul>
+          <li><strong>rupa</strong>: sidik rupa kotak baru dibandingkan dengan setiap sidik rupa yang tersimpan (perkalian titik, karena panjang keduanya 1). Yang dipakai nilai <strong>terbesar</strong>, dipotong ke 0–1.</li>
+          <li><strong>warna</strong>: histogram warna baju dan celana dibandingkan dengan rata-rata 5 sampel warna terakhir. Caranya "irisan histogram": untuk setiap warna, ambil bagian yang lebih kecil dari dua histogram, lalu jumlahkan. Hasilnya 1 kalau sebaran warnanya sama persis, 0 kalau tidak ada yang sama. Nilai baju dan celana dirata-rata.</li>
+          <li>Kalau salah satu tidak ada (misalnya kotaknya terlalu kecil untuk warna), skor memakai yang ada saja.</li>
+        </ul>
+        <div class="pp-note">
+          <div class="pp-note-title">Contoh hitungan</div>
+          <p>rupa = 0,86, warna baju = 0,74, warna celana = 0,66.</p>
+          <ul class="mb-0">
+            <li>warna = (0,74 + 0,66) ÷ 2 = <strong>0,70</strong></li>
+            <li>skor = 0,7 × 0,86 + 0,3 × 0,70 = 0,602 + 0,210 = <strong>0,81</strong> → di atas 0,75, kemungkinan orang yang sama</li>
+          </ul>
+        </div>
+        <p>Rupa diberi bobot lebih besar karena lebih tahan terhadap perubahan cahaya. Warna membantu saat rupa ragu, misalnya orang dilihat dari belakang. Angka <code>cocok=</code> di log laptop dan <code>mirip 72%?</code> di HP adalah skor ini.</p>
+
+        <h2 id="cari">5. Keadaan MENCARI / KANDIDAT / HILANG</h2>
+        <p>Setelah target dikunci, AI mengingat cirinya (<strong>Memori Target</strong>). Kalau target hilang dari layar, AI tidak langsung menyerah:</p>
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>Keadaan</th><th>Kapan</th><th>Drone</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pp-status s-ok">MENGIKUTI</span></td><td>Target terlihat</td><td>Putar (dan maju, kalau diizinkan) mengikuti rumus bagian 8 dan 9</td></tr>
+              <tr><td><span class="pp-status s-warn">MENCARI (n dtk)</span></td><td>Target tidak terlihat lebih dari 0,3 detik</td><td>Kalau target keluar lewat tepi kiri/kanan (5% terluar), drone berputar ke arah itu dengan separuh batas putar (mis. 15 °/s) paling lama 2 detik. Setelah itu diam. Tidak pernah maju</td></tr>
+              <tr><td><span class="pp-status s-ok">DITEMUKAN LAGI</span></td><td>Saat mencari, satu orang punya skor ≥ 0,75, unggul ≥ 0,15 dari yang lain, 3 frame berturut-turut. Atau Galeri mengembalikan nomor target ke kotak itu</td><td>Kembali mengikuti. Tampil 2 detik</td></tr>
+              <tr><td><span class="pp-status s-warn">KANDIDAT?</span></td><td>Saat mencari, orang paling mirip punya skor ≥ 0,55 tapi belum memenuhi syarat di atas</td><td>Hover. Operator mengetuk kotak "mirip" kalau memang orangnya</td></tr>
+              <tr><td><span class="pp-status s-bad">TARGET HILANG</span></td><td>20 detik sejak target hilang</td><td>Hover, follow dimatikan. AI <strong>tidak</strong> mengunci ulang sendiri, operator memilih lagi</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pp-note">
+          <div class="pp-note-title">Contoh</div>
+          <p>Target berjalan keluar lewat kanan layar. Setelah 0,3 detik: <em>MENCARI (20 dtk)</em>, drone berputar ke kanan 15 °/s selama 2 detik (sekitar 30°). Target terlihat lagi dengan skor 0,84, 0,86, 0,85 tiga frame berturut-turut, sedangkan orang lain hanya 0,40 → <em>DITEMUKAN LAGI</em>, muncul pesan "Target ditemukan lagi (cocok 85%)".</p>
+        </div>
+        <p>Kalau Galeri mencabut nomor target dari kotak yang sedang diikuti (penjaga tukar di bagian 3), AI langsung masuk MENCARI. Dengan begitu drone tidak terus mengikuti orang yang ternyata bukan target.</p>
+
+        <h2 id="kunci">6. Mengunci target dengan ketukan</h2>
         <p>Saat operator mengetuk titik (x, y) di video:</p>
         <ol>
           <li>Cari kotak orang yang <strong>berisi</strong> titik itu. Kalau ada beberapa (orang bertumpuk), pilih kotak <strong>terkecil</strong>, karena biasanya itu orang yang lebih spesifik.</li>
           <li>Kalau tidak ada yang berisi titik itu, pilih kotak <strong>terdekat</strong> asalkan jaraknya paling jauh 0,06. Ini membantu mengetuk orang yang jauh dan kotaknya kecil.</li>
           <li>Kalau tetap tidak ada, ketukan diabaikan.</li>
         </ol>
+        <p>Di mode LAPTOP ada dua ketukan khusus:</p>
+        <ul>
+          <li>Mengetuk kotak <code>#?</code> → AI langsung memberinya nomor baru, lalu mengunci nomor itu.</li>
+          <li>Mengetuk kotak kandidat (<code>mirip NN%?</code>) saat MENCARI atau KANDIDAT → artinya "ya, itu orangnya". Kotak itu mendapat nomor target, dan ciri dari kedua nomor digabung.</li>
+        </ul>
 
-        <h2 id="keputusan">4. Keputusan setiap siklus</h2>
+        <h2 id="keputusan">7. Keputusan setiap siklus</h2>
         <p>Satu siklus diulang sekitar 15 kali per detik di laptop (10 kali per detik kalau AI di HP). Sebelum menghitung gerak, AI memeriksa keadaan <strong>secara berurutan</strong>, dan pemeriksaan pertama yang gagal menentukan hasilnya. Di mode LAPTOP, pemeriksaan nomor 4 (follow menyala atau tidak) dilakukan oleh aplikasi di HP, sedangkan yang lain oleh laptop.</p>
         <div class="table-responsive">
           <table class="table align-middle">
@@ -88,10 +163,10 @@
             <tbody>
               <tr><td>1</td><td>Ada orang yang dikunci?</td><td><span class="pp-status s-idle">CARI TARGET</span> → hover</td></tr>
               <tr><td>2</td><td>Gambar video terbaru umurnya kurang dari 0,8 detik?</td><td><span class="pp-status s-bad">VIDEO PUTUS</span> → hover</td></tr>
-              <tr><td>3</td><td>Target terlihat dalam 1,2 detik terakhir?</td><td><span class="pp-status s-bad">TARGET HILANG</span> → hover</td></tr>
+              <tr><td>3</td><td>Target terlihat? Di HP: dalam 1,2 detik terakhir. Di laptop: lihat <a href="#cari">bagian 5</a></td><td>HP: <span class="pp-status s-bad">TARGET HILANG</span> → hover. Laptop: <span class="pp-status s-warn">MENCARI</span> / <span class="pp-status s-warn">KANDIDAT?</span> / <span class="pp-status s-bad">TARGET HILANG</span></td></tr>
               <tr><td>4</td><td>Follow sudah dinyalakan?</td><td><span class="pp-status s-warn">TERKUNCI</span> → hover</td></tr>
               <tr><td>5</td><td>Target terlihat dalam 0,3 detik terakhir?</td><td><span class="pp-status s-ok">MENGIKUTI</span>, tapi hover dulu (tidak menebak arah)</td></tr>
-              <tr><td>6</td><td>Semua lolos</td><td><span class="pp-status s-ok">MENGIKUTI</span> → <strong>hitung gerak</strong> (bagian 5 dan 6)</td></tr>
+              <tr><td>6</td><td>Semua lolos</td><td><span class="pp-status s-ok">MENGIKUTI</span> → <strong>hitung gerak</strong> (bagian 8 dan 9)</td></tr>
             </tbody>
           </table>
         </div>
@@ -100,7 +175,7 @@
           <p>Hampir semua jalan berakhir di hover. Drone hanya bergerak kalau AI benar-benar yakin melihat targetnya saat itu juga.</p>
         </div>
 
-        <h2 id="putar">5. Rumus putar (yaw)</h2>
+        <h2 id="putar">8. Rumus putar (yaw)</h2>
         <p>Tujuannya: buat orang selalu di tengah layar (x = 0,5).</p>
         <h3>Langkah 1: seberapa jauh dari tengah</h3>
         <div class="pp-formula">error_x = (pusat_x − 0,5) ÷ 0,5 &nbsp;&nbsp; → hasil −1 (tepi kiri) sampai +1 (tepi kanan)</div>
@@ -126,7 +201,7 @@
         </div>
         <p>Cara kerja ini disebut <strong>kontrol proporsional</strong> (P-controller): besar gerakan sebanding dengan besar kesalahan. Makin dekat ke tengah, putarnya makin pelan, lalu berhenti sendiri.</p>
 
-        <h2 id="maju">6. Rumus maju / mundur</h2>
+        <h2 id="maju">9. Rumus maju / mundur</h2>
         <p>Bawaannya <strong>mati</strong> (mode putar saja). Kalau "Izinkan maju / mundur" dinyalakan di Pengaturan, jarak ke orang diperkirakan dari <strong>tinggi kotaknya</strong>: orang jauh terlihat kecil, orang dekat terlihat besar.</p>
         <div class="pp-formula">error_ukuran = 0,45 − tinggi_kotak &nbsp;&nbsp; (+ = terlalu jauh → maju, − = terlalu dekat → mundur)</div>
         <div class="pp-formula">maju = zona_diam(error_ukuran, 0,04) × 3 m/s × (1 − |error_x|)</div>
@@ -146,7 +221,7 @@
           </table>
         </div>
 
-        <h2 id="kalkulator">7. Coba sendiri: kalkulator follow</h2>
+        <h2 id="kalkulator">10. Coba sendiri: kalkulator follow</h2>
         <p>Geser posisi dan ukuran orang, lalu lihat perintah yang akan dikirim ke drone. Kotak hijau = orang, garis kuning putus-putus = ukuran "jarak pas", pita hijau di tengah = zona diam.</p>
         <div class="row g-4 align-items-start">
           <div class="col-md-7">
@@ -193,7 +268,7 @@
           </div>
         </div>
 
-        <h2 id="batas">8. Batas berlapis</h2>
+        <h2 id="batas">11. Batas berlapis</h2>
         <p>Hasil rumus tidak langsung dikirim ke drone. Ada beberapa lapis batas, jadi satu kesalahan tidak cukup untuk membuat drone bergerak liar:</p>
         <ol>
           <li><strong>Di laptop</strong>: rumus sudah memakai batas yang dikirim aplikasi lewat pesan <code>hello</code> dan <code>status</code>.</li>
@@ -203,10 +278,11 @@
         </ol>
         <p>Cara angka ini akhirnya dikirim ke DJI Virtual Stick ada di <a href="alur.html#ke-drone">Alur Aplikasi ke AI</a>.</p>
 
-        <h2 id="kelemahan">9. Kelemahan cara ini</h2>
+        <h2 id="kelemahan">12. Kelemahan cara ini</h2>
         <ul>
           <li><strong>Hanya proporsional.</strong> Belum ada perhitungan kecepatan orang (prediksi). Kalau orang berlari, drone selalu sedikit tertinggal.</li>
           <li><strong>Jeda video tidak dikompensasi.</strong> Gambar yang dilihat AI selalu sedikit terlambat. Kalau penguat (45) terlalu besar, drone bisa berayun kiri-kanan. Itulah sebabnya laju putar dibatasi.</li>
+          <li><strong>Pengenalan ulang tidak 100% tepat.</strong> Orang yang jauh, ganti jaket, atau terus membelakangi kamera bisa mendapat nomor baru atau menjadi KANDIDAT. Di bawah sekitar 3 fps deteksi, Galeri tidak sempat mengumpulkan 3 frame dalam 1 detik, jadi nomor baru lebih sering muncul.</li>
           <li><strong>Jarak dari tinggi kotak itu kasar.</strong> Orang yang duduk atau membungkuk terlihat lebih pendek, jadi dianggap lebih jauh.</li>
         </ul>
 

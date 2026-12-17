@@ -6,7 +6,7 @@ Aplikasi Android (landscape) untuk:
 2. **Menyiarkan video kamera drone ke server RTSP** di ponsel, supaya bisa dibuka VLC, ffmpeg, OpenCV/Python, dan klien lain di jaringan yang sama.
 3. **AI Assistant**: operator mengetuk satu orang di video untuk menguncinya, lalu AI memutar (dan, kalau diizinkan, memajukan) drone agar orang itu tetap di tengah layar. AI-nya bisa berjalan di ponsel (ML Kit) atau **di laptop** (Python + YOLO, lewat RTSP dan WebSocket, lihat [ai_laptop/README.md](ai_laptop/README.md)).
 
-Ada mode **Simulasi**: drone virtual dengan tiga orang berjalan. Seluruh alur (kunci target, follow, STOP, RTSP) bisa diuji tanpa perangkat apa pun.
+Ada mode **Simulasi**: drone virtual dengan empat orang berjalan (dua berpakaian sama, kadang ada yang berlari). Seluruh alur (kunci target, follow, STOP, RTSP) bisa diuji tanpa perangkat apa pun.
 
 Dokumentasi lengkap untuk pemula (HTML + Bootstrap) ada di folder `docs/`: buka `docs/index.html` di browser.
 
@@ -132,7 +132,9 @@ Pilih **LAPTOP** di panel AI ASSISTANT. Aplikasi menyalakan server WebSocket (po
 python pilot_ai.py --app 192.168.1.20 --token K7QX2M
 ```
 
-Token dibuat acak sekali dan disimpan. Port dan token bisa diganti di Pengaturan → AI LAPTOP. Cara memasang, menjalankan (termasuk dari emulator), dan spesifikasi protokolnya ada di [ai_laptop/README.md](ai_laptop/README.md).
+Token dibuat acak sekali dan disimpan. Port dan token bisa diganti di Pengaturan → AI LAPTOP.
+
+Di mode ini setiap orang mendapat **nomor tetap**: AI laptop mengingat rupa dan warna pakaian setiap orang, jadi orang yang keluar layar lalu kembali tetap memakai nomornya. Kalau target hilang, AI mencarinya selama 20 detik (status MENCARI), lalu mengikutinya lagi kalau yakin (DITEMUKAN LAGI). Kalau ragu, AI bertanya lewat kotak "mirip NN%?" (KANDIDAT?). Cara kerjanya ada di `docs/perhitungan-ai.html`. Cara memasang, menjalankan (termasuk dari emulator), dan spesifikasi protokolnya ada di [ai_laptop/README.md](ai_laptop/README.md).
 
 ## Pengaman
 
@@ -140,11 +142,12 @@ Token dibuat acak sekali dan disimpan. Port dan token bisa diganti di Pengaturan
 - Follow hanya bisa dinyalakan kalau ada target terkunci dan drone sedang terbang.
 - Target hilang, video macet, atau tidak ada perintah selama 500 ms membuat drone **hover**.
 - **STOP · HOVER · RC** mematikan follow, mengirim hover, dan mematikan Virtual Stick sehingga kendali kembali ke RC. Operator tetap wajib memegang RC.
-- **Mode AI LAPTOP**: aplikasi tetap penentu akhir. Perintah laptop dibatasi kecepatannya, dibuang kalau lebih tua dari 500 ms, dan hanya dipakai kalau follow menyala dan target terlihat. Laptop terputus = follow mati, kunci dilepas, drone hover. Hanya satu laptop dengan token yang benar yang bisa tersambung.
+- **Mode AI LAPTOP**: aplikasi tetap penentu akhir. Perintah laptop dibatasi kecepatannya, dibuang kalau lebih tua dari 500 ms, dan hanya dipakai kalau follow menyala dan target terlihat. Saat AI mencari target, hanya putaran yang diteruskan (tidak pernah maju). KANDIDAT? = hover. TARGET HILANG = hover dan follow mati, tanpa kunci ulang otomatis. Laptop terputus = follow mati, kunci dilepas, drone hover. Hanya satu laptop dengan token yang benar dan versi protokol yang sama (sekarang versi 2) yang bisa tersambung.
 
 ## Belum terverifikasi
 
 - **Arah sumbu Virtual Stick** (roll = maju, pitch = kanan pada mode BODY + VELOCITY) belum dicek di drone. Uji dulu di DJI Simulator sebelum mengizinkan maju/mundur.
 - **Mode DJI Live belum diuji di perangkat.** Build yang berhasil tidak membuktikan MSDK ter-register: itu baru terbukti saat aplikasi dijalankan dengan RC + drone dan kunci yang valid.
-- **Mode AI LAPTOP baru diuji dengan Simulasi di emulator** (lewat `adb forward`). Dengan drone DJI asli dan WiFi sungguhan belum: jeda RTSP bawaan MSDK bisa lebih besar, jadi mulai dengan batas putar rendah.
+- **Mode AI LAPTOP sudah tersambung ke DJI Mini 3 asli** (video RTSP + deteksi YOLO lewat USB dan WiFi), tapi follow belum diuji sambil terbang. Jeda RTSP bawaan MSDK bisa lebih besar dari simulasi, jadi mulai dengan batas putar rendah.
+- **Nomor tetap dan pencarian target belum diuji dengan orang sungguhan.** Di simulasi, YOLO hanya 35–60% yakin pada gambar orang buatan, di bawah batas 60% untuk menyimpan ciri, jadi nomor orang lain di simulasi masih sering berganti. Uji sebenarnya ada di uji Level 1 dengan drone asli.
 - **ML Kit bukan detektor orang khusus.** Ia mendeteksi objek umum, lalu kotak tegak dianggap orang. Hasilnya kurang stabil untuk orang kecil atau jauh. Untuk lapangan, pertimbangkan model khusus orang (mis. TFLite/MediaPipe) lewat antarmuka `DetectionSource` yang sama.

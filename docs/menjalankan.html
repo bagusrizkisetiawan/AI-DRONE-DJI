@@ -32,7 +32,8 @@
         <h2 id="pasang">0. Pasang program AI (sekali saja)</h2>
         <p>Lewati langkah ini kalau folder <code>ai_laptop/.venv</code> sudah ada. Buka Terminal, lalu dari folder <code>ai_laptop</code> jalankan:</p>
 <pre><code>python3 -m venv .venv && .venv/bin/pip install -r requirements.txt</code></pre>
-        <p>Ukurannya sekitar 1 GB karena PyTorch ikut terpasang. File model <code>yolo11n.pt</code> diunduh otomatis saat program pertama kali dijalankan.</p>
+        <p>Ukurannya sekitar 1 GB karena PyTorch ikut terpasang. Saat program pertama kali dijalankan, dua model diunduh otomatis, jadi pastikan laptop tersambung internet sekali itu: <code>yolo11n.pt</code> (5 MB, pendeteksi orang) dan <code>yolo26n-reid.onnx</code> (9,9 MB, pengenal rupa orang). Setelah itu program bisa jalan tanpa internet.</p>
+        <p>Sudah pernah memasang sebelum ada fitur nomor tetap? Jalankan perintah di atas sekali lagi supaya paket <code>onnxruntime</code> ikut terpasang.</p>
 
         <h2 id="hp">1. Siapkan HP</h2>
         <ol class="pp-steps">
@@ -79,9 +80,10 @@
         <p>Di Terminal laptop, log-nya berurutan seperti ini:</p>
 <pre><code>[ai] memuat model yolo11n.pt…
 [ai] model siap di mps
+[ai] pengenal orang siap (yolo26n-reid.onnx)
 [app] tersambung ke ws://127.0.0.1:18765/pilot
 [video] tersambung ke rtsp://perisai:perisai@127.0.0.1:18554/streaming/live/1
-[ai] app=OK video=OK deteksi=14.2fps orang=2 kunci=- none     yaw=  +0.0 maju=+0.00</code></pre>
+[ai] app=OK video=OK deteksi=14.2fps orang=2 kunci=- none      yaw=  +0.0 maju=+0.00 cari=- cocok=- ingat=2</code></pre>
         <p>Baris terakhir dicetak setiap detik:</p>
         <div class="table-responsive">
           <table class="table">
@@ -92,15 +94,19 @@
               <tr><td><code>deteksi=14.2fps</code></td><td>Berapa gambar per detik yang diperiksa YOLO</td></tr>
               <tr><td><code>orang=2</code></td><td>Jumlah orang yang terlihat sekarang</td></tr>
               <tr><td><code>kunci=-</code></td><td>Nomor orang yang dikunci (<code>-</code> = belum ada)</td></tr>
-              <tr><td><code>none</code> / <code>tracking</code> / <code>lost</code> / <code>stale</code></td><td>Belum mengunci / target terlihat / target hilang / video macet</td></tr>
+              <tr><td><code>none</code> / <code>tracking</code> / <code>search</code> / <code>candidate</code> / <code>lost</code> / <code>stale</code></td><td>Belum mengunci / target terlihat / target keluar frame dan sedang dicari / ada orang mirip, menunggu kamu / menyerah setelah 20 detik / video macet</td></tr>
               <tr><td><code>yaw</code>, <code>maju</code></td><td>Perintah yang sedang dikirim (°/detik dan m/detik)</td></tr>
+              <tr><td><code>cari=18</code></td><td>Sisa detik mencari target (<code>-</code> = tidak sedang mencari)</td></tr>
+              <tr><td><code>cocok=0.82</code></td><td>Kemiripan orang paling mirip dengan target, 0–1. Mulai 0,75 dianggap orang yang sama</td></tr>
+              <tr><td><code>ingat=3</code></td><td>Berapa orang yang sedang diingat AI (paling banyak 50)</td></tr>
             </tbody>
           </table>
         </div>
         <p>Di HP, tanda-tandanya:</p>
         <ul>
           <li>Kartu <strong>AI LAPTOP</strong> menampilkan <span class="pp-status s-ok">TERSAMBUNG</span>.</li>
-          <li>Kotak orang muncul di video dengan label seperti <code>#3 85%</code>. Artinya: orang nomor 3, dengan keyakinan YOLO 85%.</li>
+          <li>Kotak orang muncul di video dengan label seperti <code>#3 85%</code>. Artinya: orang nomor 3, dengan keyakinan YOLO 85%. Nomornya <strong>tetap</strong>: kalau orang itu keluar layar lalu kembali, ia tetap #3.</li>
+          <li>Orang yang baru muncul berlabel <code>#?</code> paling lama 1 detik, selama AI mencocokkannya dengan orang yang pernah terlihat.</li>
           <li><strong>PERINTAH</strong> sekitar 14–15 Hz dan <strong>UMUR</strong> di bawah 100 ms.</li>
         </ul>
         <p>Di laptop juga terbuka jendela video. Di jendela itu, <strong>klik</strong> orang untuk mengunci, tekan <strong>U</strong> untuk melepas kunci, dan <strong>Q</strong> untuk keluar.</p>
@@ -109,9 +115,21 @@
         <ol class="pp-steps">
           <li>Tekan <strong>TAKE OFF</strong>. Drone naik lalu hover.</li>
           <li><strong>Ketuk orang</strong> di video HP, atau klik orangnya di jendela laptop. Status berubah jadi <span class="pp-status s-warn">TERKUNCI</span>.</li>
-          <li>Tekan <strong>MULAI FOLLOW</strong>. Status berubah jadi <span class="pp-status s-ok">MENGIKUTI</span>, dan drone berputar menghadap orang itu.</li>
+          <li>Tekan <strong>MULAI FOLLOW</strong>. Status berubah jadi <span class="pp-status s-ok">MENGIKUTI</span>, dan drone berputar menghadap orang itu. Di bawah status muncul ciri target, misalnya <em>Ciri: baju merah, celana hitam</em>.</li>
           <li>Untuk berhenti, tekan tombol merah <strong>STOP · HOVER · RC</strong>. Follow mati dan drone langsung hover.</li>
         </ol>
+        <h3>Kalau target keluar layar</h3>
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>Status di HP</th><th>Artinya</th><th>Yang perlu kamu lakukan</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pp-status s-warn">MENCARI (18 dtk)</span></td><td>Target tidak terlihat. AI mencarinya paling lama 20 detik. Kalau target keluar lewat tepi kiri/kanan, drone berputar ke arah itu paling lama 2 detik, lalu diam</td><td>Tunggu</td></tr>
+              <tr><td><span class="pp-status s-ok">DITEMUKAN LAGI</span></td><td>AI yakin target sudah kembali, lalu lanjut mengikuti. Muncul pesan "Target ditemukan lagi (cocok 87%)"</td><td>Tidak ada</td></tr>
+              <tr><td><span class="pp-status s-warn">KANDIDAT?</span></td><td>Ada orang yang mirip, tapi AI belum yakin. Kotaknya putus-putus kuning dengan label "mirip 72%?". Drone hover</td><td>Ketuk kotak itu kalau memang orangnya. Kalau bukan, biarkan</td></tr>
+              <tr><td><span class="pp-status s-bad">TARGET HILANG</span></td><td>20 detik tidak ditemukan. Follow dimatikan, drone hover, dan AI tidak mengunci ulang sendiri</td><td>Ketuk targetnya lagi, lalu tekan MULAI FOLLOW</td></tr>
+            </tbody>
+          </table>
+        </div>
         <div class="pp-note warn">
           <div class="pp-note-title"><i class="bi bi-exclamation-triangle"></i> Bawaannya: putar saja</div>
           <p>Drone hanya <strong>berputar di tempat</strong>, tidak maju atau mundur. Maju/mundur bisa dinyalakan di Pengaturan lewat <strong>Izinkan maju / mundur</strong>. Tapi arah maju/mundur Virtual Stick belum dicek di drone asli, jadi jalankan <a href="#cek-perangkat">Cek Perangkat</a> dulu.</p>
@@ -156,6 +174,8 @@
               <tr><td><code>--ws-port</code></td><td>8765</td><td>Port perintah. Lewat ADB: <code>18765</code></td></tr>
               <tr><td><code>--rtsp-port</code></td><td>dari aplikasi</td><td>Port video. Lewat ADB: <code>18554</code></td></tr>
               <tr><td><code>--model</code></td><td>yolo11n.pt</td><td>Model YOLO. Lihat <a href="model.html">Model AI</a></td></tr>
+              <tr><td><code>--reid-model</code></td><td>yolo26n-reid.onnx</td><td>Model pengenal rupa orang. Lihat <a href="model.html#reid">Model AI</a></td></tr>
+              <tr><td><code>--video</code></td><td>-</td><td>Putar berkas video sebagai pengganti RTSP, untuk uji tanpa drone. Program tetap butuh aplikasi untuk tersambung</td></tr>
               <tr><td><code>--conf</code></td><td>0.35</td><td>Batas keyakinan: kotak di bawah angka ini dibuang</td></tr>
               <tr><td><code>--imgsz</code></td><td>640</td><td>Ukuran gambar yang dimasukkan ke YOLO</td></tr>
               <tr><td><code>--device</code></td><td>otomatis</td><td><code>mps</code> (GPU Mac), <code>cuda:0</code> (NVIDIA), atau <code>cpu</code></td></tr>
@@ -177,6 +197,9 @@
               <tr><td><code>[app] belum tersambung ke ws://… Mencoba lagi…</code></td><td>LAPTOP belum dipilih di HP, penerusan port hilang, atau IP salah</td><td>Cek langkah 1 dan 2. Program terus mencoba sendiri setiap 2 detik</td></tr>
               <tr><td><code>[app] Ditolak aplikasi: token salah…</code></td><td>Token tidak cocok. Program berhenti</td><td>Salin ulang token dari kartu AI LAPTOP</td></tr>
               <tr><td><code>[app] Ditolak aplikasi: sudah ada AI lain…</code></td><td>Program AI lain masih tersambung</td><td>Hentikan program yang lama dengan Ctrl+C</td></tr>
+              <tr><td><code>[ai] model pengenal orang tidak bisa dimuat: …</code></td><td>Model belum terunduh (laptop belum pernah online), atau <code>onnxruntime</code> belum terpasang. Program berhenti sebelum tersambung</td><td>Jalankan langkah 0 lagi, lalu jalankan program sekali saat laptop tersambung internet</td></tr>
+              <tr><td><code>Ditolak aplikasi: versi protokol berbeda…</code>, atau kartu AI LAPTOP menulis "AI laptop versi lama"</td><td>Program AI di laptop dan aplikasi di HP beda versi</td><td>Pakai program AI dan aplikasi dari versi yang sama. Kalau aplikasinya yang lebih lama, pasang APK terbaru</td></tr>
+              <tr><td>Nomor orang sering berganti (<code>ingat=</code> naik terus)</td><td>Deteksi di bawah sekitar 3 fps, orangnya jauh, atau keyakinan YOLO di bawah 60% (ciri hanya disimpan dari kotak yang jelas)</td><td>Perbaiki jalur video (lihat baris <code>deteksi</code> rendah), dekatkan drone, atau terbangkan lebih rendah</td></tr>
               <tr><td><code>[video] belum bisa membuka …</code></td><td>Siaran video belum menyala, atau port 18554 belum diteruskan</td><td>Pilih LAPTOP di HP dan ulangi langkah 2</td></tr>
               <tr><td>HP menampilkan <span class="pp-status s-bad">AI TERPUTUS</span></td><td>Program laptop berhenti, atau jalurnya putus</td><td>Drone otomatis hover. Ulangi langkah 2, lalu jalankan program lagi kalau sudah berhenti</td></tr>
               <tr><td><code>deteksi</code> rendah (misalnya 5 fps)</td><td>Video yang masuk lambat. Saat uji lewat wireless debugging, angkanya berubah-ubah antara 5 dan 14 fps</td><td>Coba kabel USB atau WiFi yang lebih stabil, atau pakai model lebih kecil / <code>--imgsz</code> lebih kecil</td></tr>

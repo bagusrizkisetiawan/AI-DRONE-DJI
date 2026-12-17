@@ -21,7 +21,7 @@
 
         <div class="pp-note ok">
           <div class="pp-note-title"><i class="bi bi-lightbulb"></i> Intinya</div>
-          <p>AI laptop memakai <strong>YOLO11n</strong> buatan Ultralytics. Kita <strong>tidak melatihnya sendiri</strong>, tapi memakai model jadi yang sudah bisa mengenali orang. Model ini hanya bertugas <strong>menemukan kotak orang</strong>. Siapa yang diikuti dan ke mana drone bergerak dihitung oleh tracker dan rumus di <a href="perhitungan-ai.html">Perhitungan AI</a>.</p>
+          <p>AI laptop memakai <strong>YOLO11n</strong> buatan Ultralytics. Kita <strong>tidak melatihnya sendiri</strong>, tapi memakai model jadi yang sudah bisa mengenali orang. Model ini hanya bertugas <strong>menemukan kotak orang</strong>. Model kedua, <strong>yolo26n-reid</strong>, mengenali <em>siapa</em> orang di dalam kotak itu dari rupa badannya, supaya setiap orang punya nomor tetap. Ke mana drone bergerak dihitung oleh rumus di <a href="perhitungan-ai.html">Perhitungan AI</a>.</p>
         </div>
 
         <h2 id="ringkasan">Ringkasan</h2>
@@ -34,7 +34,7 @@
               <tr><th>Yang dipakai</th><td>Hanya kelas <strong>0 = orang</strong> (<code>classes=[0]</code>). Benda lain diabaikan</td></tr>
               <tr><th>Ukuran</th><td>2,6 juta parameter, 6,6 GFLOPs (jumlah hitungan per gambar)</td></tr>
               <tr><th>Berjalan di</th><td>Dipilih otomatis: GPU Mac (<code>mps</code>), GPU NVIDIA (<code>cuda:0</code>), atau <code>cpu</code></td></tr>
-              <tr><th>Kode</th><td><code>ai_laptop/perisai_ai/detector.py</code></td></tr>
+              <tr><th>Kode</th><td><code>ai_laptop/perisai_ai/person_tracker.py</code> (YOLO + tracker BoT-SORT)</td></tr>
             </tbody>
           </table>
         </div>
@@ -49,14 +49,17 @@
           <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
           <div class="pp-flow-step"><i class="bi bi-funnel"></i><strong>Saring</strong><small>buang yang &lt; 35%</small></div>
           <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
-          <div class="pp-flow-step"><i class="bi bi-bookmark-star"></i><strong>Tracker</strong><small>beri nomor #ID</small></div>
+          <div class="pp-flow-step"><i class="bi bi-bookmark-star"></i><strong>BoT-SORT</strong><small>ikuti kotak antar-frame</small></div>
+          <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
+          <div class="pp-flow-step laptop"><i class="bi bi-person-badge"></i><strong>Pengenal rupa</strong><small>nomor tetap #ID</small></div>
         </div>
         <ol class="pp-steps">
           <li><strong>Ambil gambar terbaru.</strong> Hanya gambar terbaru yang diperiksa. Gambar lama yang belum sempat diproses dibuang, supaya AI tidak tertinggal.</li>
           <li><strong>Perkecil</strong> gambar ke ukuran 640 piksel (<code>--imgsz 640</code>), karena YOLO bekerja dengan ukuran tetap.</li>
           <li><strong>YOLO11n</strong> menghasilkan daftar kotak orang. Setiap kotak punya posisi (kiri, atas, kanan, bawah, dalam skala 0–1) dan <strong>keyakinan</strong> 0–100%.</li>
           <li>Kotak dengan keyakinan <strong>di bawah 35%</strong> dibuang (<code>--conf 0.35</code>).</li>
-          <li>Sisanya diteruskan ke <strong>tracker</strong>, yang memberi setiap orang nomor tetap. Cara kerjanya ada di <a href="perhitungan-ai.html#tracker">Perhitungan AI</a>.</li>
+          <li>Sisanya diteruskan ke tracker <strong>BoT-SORT</strong>, yang mengikuti setiap kotak dari frame ke frame. BoT-SORT juga memperhitungkan gerak kamera, jadi tetap stabil walau drone sedang berputar.</li>
+          <li>Kotak yang belum dikenal dipotong dari gambar dan dimasukkan ke <strong>pengenal rupa</strong> (<a href="#reid">model kedua</a>). Galeri Orang lalu memberinya nomor lama (kalau orangnya pernah terlihat) atau nomor baru. Cara kerjanya ada di <a href="perhitungan-ai.html#galeri">Perhitungan AI</a>.</li>
         </ol>
 
         <h3>Arti label di kotak: <code>#3 85%</code></h3>
@@ -64,8 +67,10 @@
           <table class="table">
             <thead><tr><th>Bagian</th><th>Asalnya</th><th>Arti</th></tr></thead>
             <tbody>
-              <tr><td><code>#3</code></td><td>Tracker</td><td>Nomor orang. Setiap orang "baru" mendapat nomor berikutnya. Nomor besar seperti <code>#90</code> berarti tracker sudah sering kehilangan orang lalu menganggapnya orang baru</td></tr>
+              <tr><td><code>#3</code></td><td>Galeri Orang</td><td>Nomor tetap orang. Kalau orang itu keluar layar lalu kembali, nomornya tetap #3. Orang yang benar-benar baru mendapat nomor berikutnya</td></tr>
               <tr><td><code>85%</code></td><td>Model YOLO</td><td>Seberapa yakin model bahwa kotak itu orang</td></tr>
+              <tr><td><code>#?</code></td><td>Galeri Orang</td><td>Orang yang baru muncul dan sedang dicocokkan, paling lama 1 detik</td></tr>
+              <tr><td><code>mirip 72%?</code></td><td>Memori Target</td><td>Kotak putus-putus kuning: orang ini 72% mirip target yang hilang. Ketuk kalau memang dia</td></tr>
             </tbody>
           </table>
         </div>
@@ -119,10 +124,31 @@
           </table>
         </div>
 
+        <h2 id="reid">Model kedua: pengenal rupa (yolo26n-reid)</h2>
+        <p>YOLO hanya tahu "ini orang". Untuk tahu <em>orang yang mana</em>, AI memakai model kedua yang mengubah potongan gambar satu orang menjadi deretan angka, semacam <strong>sidik rupa</strong>. Dua potongan dari orang yang sama menghasilkan sidik rupa yang mirip, walaupun posisinya berbeda.</p>
+        <div class="table-responsive">
+          <table class="table">
+            <tbody>
+              <tr><th>File</th><td><code>ai_laptop/yolo26n-reid.onnx</code> (9,9 MB), diunduh otomatis dari Ultralytics saat pertama kali dijalankan</td></tr>
+              <tr><th>Masukan</th><td>Potongan gambar di dalam kotak orang</td></tr>
+              <tr><th>Keluaran</th><td>Sidik rupa: deretan angka yang panjangnya dinormalkan ke 1, supaya dua sidik rupa bisa dibandingkan (lihat <a href="perhitungan-ai.html#cocok">rumus kecocokan</a>)</td></tr>
+              <tr><th>Berjalan di</th><td>CPU, lewat ONNX Runtime. Sekitar 8 ms per orang di Mac M3. Dihitung hanya untuk kotak yang perlu dicocokkan</td></tr>
+              <tr><th>Ditambah</th><td><strong>Warna baju dan celana</strong>: histogram warna dari bagian badan (20–55% tinggi kotak) dan kaki (55–95%), tanpa 15% tepi kiri-kanan supaya latar tidak ikut</td></tr>
+              <tr><th>Kode</th><td><code>ai_laptop/perisai_ai/appearance.py</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pp-note">
+          <div class="pp-note-title"><i class="bi bi-shield-lock"></i> Bukan pengenal wajah</div>
+          <p>Model ini melihat seluruh badan (pakaian, bentuk, warna), bukan wajah. Ciri orang hanya disimpan di memori laptop selama program berjalan, paling banyak 50 orang, dan dilupakan setelah 10 menit tidak terlihat. Tidak ada gambar yang disimpan ke file atau dikirim ke mana pun.</p>
+        </div>
+
         <h2 id="batasan">Keterbatasan</h2>
         <ul>
           <li>COCO kebanyakan berisi foto dari ketinggian mata manusia. Kalau drone terbang tinggi dan melihat orang <strong>dari atas</strong>, akurasinya bisa turun.</li>
           <li>Orang yang sangat kecil di layar (jauh), tertutup sebagian, atau dalam cahaya gelap lebih sering terlewat.</li>
+          <li>Pengenal rupa bisa ragu kalau orangnya jauh, terus membelakangi kamera, atau ganti jaket. Kalau ragu, AI memberi nomor baru atau bertanya lewat kotak "mirip NN%?", bukan menebak.</li>
+          <li>Dua orang berseragam sama sulit dibedakan dari warna. Pengenal rupa masih membantu, tapi tidak selalu.</li>
           <li>Kalau nanti itu jadi masalah, modelnya bisa dilatih ulang (<em>fine-tune</em>) dengan foto dari drone, misalnya dataset VisDrone, lalu dipakai lewat <code>--model file-baru.pt</code>.</li>
         </ul>
 

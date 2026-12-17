@@ -24,7 +24,7 @@
           <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
           <div class="pp-flow-step"><i class="bi bi-broadcast"></i><strong>RTSP di HP</strong><small>video, port 8554</small></div>
           <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
-          <div class="pp-flow-step laptop"><i class="bi bi-laptop"></i><strong>Laptop</strong><small>YOLO → tracker → rumus</small></div>
+          <div class="pp-flow-step laptop"><i class="bi bi-laptop"></i><strong>Laptop</strong><small>YOLO → nomor tetap → rumus</small></div>
           <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
           <div class="pp-flow-step laptop"><i class="bi bi-arrow-left-right"></i><strong>WebSocket</strong><small>perintah, port 8765</small></div>
           <div class="pp-flow-arrow"><i class="bi bi-arrow-right"></i></div>
@@ -67,7 +67,7 @@
           <li><strong>Laptop menyambung</strong> ke <code>ws://…/pilot?token=…</code>. Aplikasi memeriksa token. Kalau salah, sambungan ditolak.</li>
           <li><strong>Aplikasi menyapa balik</strong> dengan tiga pesan: <code>hello</code> (batas kecepatan dari Pengaturan), <code>video</code> (alamat RTSP), dan <code>status</code> (keadaan drone).</li>
           <li><strong>Laptop membuka video</strong> dari alamat RTSP itu.</li>
-          <li><strong>Setiap gambar baru:</strong> YOLO menemukan orang, tracker memberi nomor, lalu laptop mengirim <code>tracks</code> ke HP. Kotak-kotak di layar HP digambar dari pesan ini.</li>
+          <li><strong>Setiap gambar baru:</strong> YOLO menemukan orang, BoT-SORT dan Galeri Orang memberi nomor tetap, lalu laptop mengirim <code>tracks</code> ke HP. Kotak-kotak di layar HP digambar dari pesan ini.</li>
           <li><strong>Operator mengetuk orang</strong> di HP. Aplikasi mengirim <code>lock</code> berisi titik ketukan, dan laptop memilih orang di titik itu sebagai target.</li>
           <li><strong>Laptop menghitung perintah</strong> (rumusnya di <a href="perhitungan-ai.html">Perhitungan AI</a>) dan mengirim <code>cmd</code> sekitar <strong>15 kali per detik</strong>. Perintah tetap dikirim walau isinya diam, sebagai tanda laptop masih hidup.</li>
           <li><strong>Aplikasi memeriksa</strong> setiap <code>cmd</code>. Kalau lolos, perintah diteruskan ke DJI Virtual Stick dan drone bergerak.</li>
@@ -78,26 +78,31 @@
         <p>Semua pesan berupa teks JSON dengan kolom <code>type</code>. Posisi memakai skala 0–1: <code>x</code>, <code>y</code> adalah pojok kiri atas kotak, sedangkan <code>w</code>, <code>h</code> lebar dan tingginya.</p>
 
         <h3>Laptop → aplikasi</h3>
-<pre><code>{"type":"hello","name":"YOLO yolo11n.pt (mps)","protocol":1}</code></pre>
-<pre><code>{"type":"tracks","seq":1041,"boxes":[{"id":3,"x":0.41,"y":0.20,"w":0.12,"h":0.45,"conf":0.87}],"locked":3,"fps":14.4}</code></pre>
+<pre><code>{"type":"hello","name":"YOLO yolo11n.pt + ReID (mps)","protocol":2}</code></pre>
+<pre><code>{"type":"tracks","seq":1041,"boxes":[{"id":3,"x":0.41,"y":0.20,"w":0.12,"h":0.45,"conf":0.87},{"id":-12,"x":0.70,"y":0.25,"w":0.10,"h":0.40,"conf":0.80,"pending":true},{"id":5,"x":0.10,"y":0.22,"w":0.11,"h":0.42,"conf":0.84,"match":0.62}],"locked":3,"fps":14.4,"candidate":5,"target":{"colors":"baju merah, celana hitam","reacquired":false}}</code></pre>
 <pre><code>{"type":"cmd","seq":1042,"yaw":12.5,"forward":0.0,"state":"tracking"}</code></pre>
+<pre><code>{"type":"cmd","seq":1043,"yaw":15.0,"forward":0.0,"state":"search","searchLeft":18.4}</code></pre>
         <div class="table-responsive">
           <table class="table">
             <thead><tr><th>Pesan</th><th>Kolom</th><th>Arti</th></tr></thead>
             <tbody>
-              <tr><td rowspan="3"><code>tracks</code></td><td><code>boxes</code></td><td>Daftar orang: nomor <code>id</code>, kotak, dan keyakinan <code>conf</code> (0–1)</td></tr>
+              <tr><td rowspan="6"><code>tracks</code></td><td><code>boxes</code></td><td>Daftar orang: <strong>nomor tetap</strong> <code>id</code>, kotak, keyakinan <code>conf</code> (0–1). Orang yang belum dikenal memakai nomor negatif sementara dan <code>"pending":true</code> (label <code>#?</code>). <code>match</code> = kemiripan dengan target (0–1), dikirim saat mencari</td></tr>
               <tr><td><code>locked</code></td><td>Nomor orang yang dikunci, atau <code>null</code></td></tr>
               <tr><td><code>fps</code></td><td>Laju deteksi di laptop</td></tr>
-              <tr><td rowspan="4"><code>cmd</code></td><td><code>seq</code></td><td>Nomor urut yang selalu naik. Pesan yang datang terlambat (nomornya lebih kecil) dibuang</td></tr>
+              <tr><td><code>candidate</code></td><td>Nomor orang yang mirip target dan menunggu operator mengetuknya, atau <code>null</code></td></tr>
+              <tr><td><code>target</code></td><td>Ciri target (<code>colors</code>, mis. "baju merah, celana hitam") dan <code>reacquired</code> = baru saja ditemukan lagi. Tidak dikirim kalau belum ada kunci</td></tr>
+              <tr><td><code>seq</code></td><td>Nomor urut, sama seperti di <code>cmd</code></td></tr>
+              <tr><td rowspan="5"><code>cmd</code></td><td><code>seq</code></td><td>Nomor urut yang selalu naik. Pesan yang datang terlambat (nomornya lebih kecil) dibuang</td></tr>
               <tr><td><code>yaw</code></td><td>Putar, °/detik. Positif = kanan</td></tr>
               <tr><td><code>forward</code></td><td>Maju, m/detik. Negatif = mundur</td></tr>
-              <tr><td><code>state</code></td><td><code>tracking</code> (target terlihat), <code>lost</code> (hilang), <code>stale</code> (video macet), atau <code>none</code> (belum mengunci)</td></tr>
+              <tr><td><code>state</code></td><td><code>tracking</code> (target terlihat), <code>search</code> (target keluar frame, dicari), <code>candidate</code> (ada orang mirip, menunggu operator), <code>lost</code> (menyerah setelah 20 detik), <code>stale</code> (video macet), atau <code>none</code> (belum mengunci)</td></tr>
+              <tr><td><code>searchLeft</code></td><td>Sisa detik mencari, hanya saat <code>search</code> / <code>candidate</code></td></tr>
             </tbody>
           </table>
         </div>
 
         <h3>Aplikasi → laptop</h3>
-<pre><code>{"type":"hello","app":"PERISAI PILOT","protocol":1,"rateHz":10,"limits":{"maxYaw":30,"maxForward":1.0,"allowForward":false}}</code></pre>
+<pre><code>{"type":"hello","app":"PERISAI PILOT","protocol":2,"rateHz":10,"limits":{"maxYaw":30,"maxForward":1.0,"allowForward":false}}</code></pre>
 <pre><code>{"type":"video","rtsp":["rtsp://perisai:perisai@192.168.1.20:8554/streaming/live/1"]}</code></pre>
 <pre><code>{"type":"lock","id":3,"x":0.47,"y":0.38}</code></pre>
 <pre><code>{"type":"unlock"}</code></pre>
@@ -108,7 +113,7 @@
             <tbody>
               <tr><td><code>hello</code></td><td>Salam pembuka, berisi batas kecepatan. Laptop memakai batas ini untuk rumusnya</td></tr>
               <tr><td><code>video</code></td><td>Daftar alamat RTSP, satu untuk setiap jaringan di HP</td></tr>
-              <tr><td><code>lock</code></td><td>Operator mengetuk titik (<code>x</code>, <code>y</code>). <code>id</code> diisi kalau aplikasi sudah tahu kotak mana yang diketuk</td></tr>
+              <tr><td><code>lock</code></td><td>Operator mengetuk titik (<code>x</code>, <code>y</code>). <code>id</code> diisi kalau aplikasi sudah tahu kotak mana yang diketuk. Mengetuk kotak <code>#?</code> membuat AI memberinya nomor baru. Mengetuk kotak kandidat ("mirip NN%?") berarti "ya, itu orangnya": kotak itu mendapat nomor target</td></tr>
               <tr><td><code>unlock</code></td><td>Operator melepas kunci</td></tr>
               <tr><td><code>status</code></td><td>Follow menyala atau tidak, keadaan drone, dan batas kecepatan terbaru</td></tr>
             </tbody>
@@ -118,8 +123,8 @@
         <h2 id="pengaman">Pemeriksaan di HP sebelum drone bergerak</h2>
         <p>Aplikasi tidak menjalankan perintah laptop begitu saja. WiFi bisa putus dan laptop bisa macet, jadi <strong>HP selalu menjadi penentu akhir</strong>:</p>
         <ul>
-          <li><code>cmd</code> diteruskan ke drone hanya kalau <strong>follow menyala</strong>, <strong>ada target terkunci</strong>, dan <code>state</code> = <code>tracking</code>. Selain itu drone hover:
-            <code>lost</code> → <span class="pp-status s-bad">TARGET HILANG</span>, <code>stale</code> → <span class="pp-status s-bad">VIDEO PUTUS</span>, <code>none</code> → <span class="pp-status s-warn">TERKUNCI</span>.</li>
+          <li><code>cmd</code> diteruskan ke drone hanya kalau <strong>follow menyala</strong>, <strong>ada target terkunci</strong>, dan <code>state</code> = <code>tracking</code>. Pengecualiannya <code>search</code> → <span class="pp-status s-warn">MENCARI (n dtk)</span>: hanya <strong>putaran</strong> yang diteruskan, maju selalu 0. Selain itu drone hover:
+            <code>candidate</code> → <span class="pp-status s-warn">KANDIDAT?</span>, <code>lost</code> → <span class="pp-status s-bad">TARGET HILANG</span> dan follow dimatikan, <code>stale</code> → <span class="pp-status s-bad">VIDEO PUTUS</span>, <code>none</code> → <span class="pp-status s-warn">TERKUNCI</span>.</li>
           <li>Kalau perintah terakhir lebih tua dari <strong>0,5 detik</strong>: <span class="pp-status s-bad">AI TERPUTUS</span>, dan drone hover.</li>
           <li>Putar dipotong ke batas di Pengaturan. Maju diabaikan kecuali <strong>Izinkan maju / mundur</strong> menyala, dan mundur paling cepat separuh kecepatan maju.</li>
           <li>Kalau laptop terputus, follow dimatikan, kunci dilepas, dan satu perintah hover terakhir dikirim ke drone.</li>
@@ -155,6 +160,8 @@
               <tr><td>Video macet lebih dari 0,8 detik</td><td>Mengirim <code>state</code> = <code>stale</code></td><td><span class="pp-status s-bad">VIDEO PUTUS</span>, drone hover</td></tr>
               <tr><td>Token salah (kode 4401)</td><td>Program berhenti dengan pesan "token salah"</td><td>Sambungan ditolak</td></tr>
               <tr><td>Sudah ada laptop lain (kode 4409)</td><td>Menunggu, lalu mencoba lagi</td><td>Hanya satu laptop yang dilayani</td></tr>
+              <tr><td>Versi protokol berbeda (kode 4426)</td><td>Program berhenti dan menyebut versi mana yang perlu diperbarui</td><td>Sambungan ditolak. Kartu AI LAPTOP menulis alasannya dengan warna merah</td></tr>
+              <tr><td>Jalur putus sebentar lalu tersambung lagi</td><td>Kunci dilepas, tapi nomor tetap semua orang tetap diingat</td><td>Operator mengetuk target lagi</td></tr>
             </tbody>
           </table>
         </div>
