@@ -296,7 +296,11 @@ class PersonGallery:
             rival = 0.0
             if best is not None:
                 rival = max((s.get(best[1], 0.0) for tid, s in scores.items() if tid != track.id), default=0.0)
-            if (
+            if best is not None and best[1] == self.pinned:
+                # Nomor target yang dikunci hanya dikembalikan Memori Target (Hunter),
+                # yang membandingkan dengan semua kotak terlihat, termasuk yang bernomor.
+                pending.streak, pending.streak_number = 0, None
+            elif (
                 best is not None
                 and best[0] >= self.config.strong
                 and best[0] - second >= self.config.margin

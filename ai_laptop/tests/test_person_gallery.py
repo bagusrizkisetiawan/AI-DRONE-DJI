@@ -107,6 +107,19 @@ class PersonGalleryTest(unittest.TestCase):
         g.update([trk(5)], {5: app(unit(0))}, 2.2)
         self.assertEqual(g.number_of(5), 1)
 
+    def test_pinned_number_is_left_to_the_hunter(self):
+        # Nomor target yang dikunci hanya boleh dikembalikan oleh Memori Target
+        # (Hunter, yang juga membandingkan dengan semua kotak yang terlihat).
+        g = PersonGallery()
+        g.update([trk(1)], {1: app(unit(0))}, 0.0)
+        g.pinned = 1
+        g.update([], {}, 1.0)
+        for t in (2.0, 2.1, 2.2, 2.5, 2.9):
+            g.update([trk(5)], {5: app(unit(0))}, t)
+            self.assertNotEqual(g.number_of(5), 1)
+        g.update([trk(5)], {5: app(unit(0))}, 3.1)
+        self.assertEqual(g.number_of(5), 2)
+
     def test_unsure_gets_new_number(self):
         g = PersonGallery()
         a, b = unit(0), blend(unit(0), unit(1), 0.95)

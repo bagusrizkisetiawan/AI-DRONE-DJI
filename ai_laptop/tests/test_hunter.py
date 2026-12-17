@@ -127,10 +127,8 @@ class RelockTest(unittest.TestCase):
         w = World()
         w.frame(0.0, (trk(1, cx=0.25), unit(0)))
         w.hunter.lock(1, None, None, 0.0)
-        # Orang kedua bervektor sama muncul saat target masih terlihat: nomor baru.
-        w.frame(0.1, (trk(1, cx=0.25), unit(0)), (trk(7, cx=0.75), unit(0)))
-        other = w.gallery.number_of(7)
-        self.assertNotEqual(other, 1)
+        w.frame(0.1, (trk(1, cx=0.25), unit(0)))
+        # Target hilang, lalu muncul lagi sebagai kotak baru (ID BoT-SORT baru).
         states = []
         for t in (0.5, 0.6, 0.7):
             w.frame(t, (trk(7, cx=0.75), unit(0)))
@@ -138,10 +136,49 @@ class RelockTest(unittest.TestCase):
         self.assertEqual(states, ["search", "search", "tracking"])
         self.assertEqual(w.hunter.locked_id, 1)
         self.assertEqual(w.gallery.number_of(7), 1)
-        self.assertIsNone(w.gallery.memory(other))
+        self.assertEqual(w.gallery.size, 1)
         self.assertTrue(w.hunter.reacquired(0.7))
         self.assertGreater(w.hunter.reacquired_score, 0.9)
         self.assertFalse(w.hunter.reacquired(2.8))
+
+    def test_visible_lookalike_blocks_gallery_shortcut(self):
+        # W (mirip 0,70) tetap terlihat; X baru (mirip 0,80) masuk. Selisih 0,10 < 0,15:
+        # AI ragu, jadi KANDIDAT. Galeri tidak boleh memberi X nomor target sendiri.
+        w = World()
+        lookalike_w = blend(unit(0), unit(1), 0.70)
+        lookalike_x = blend(unit(0), unit(2), 0.80)
+        w.frame(0.0, (trk(1, cx=0.2), unit(0)))
+        w.hunter.lock(1, None, None, 0.0)
+        w.frame(0.1, (trk(1, cx=0.2), unit(0)), (trk(2, cx=0.5), lookalike_w))
+        self.assertEqual(w.gallery.number_of(2), 2)
+        for t in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2):
+            w.frame(t, (trk(2, cx=0.5), lookalike_w), (trk(3, cx=0.8), lookalike_x))
+            self.assertNotEqual(w.decide(t).state, "tracking")
+        self.assertNotEqual(w.gallery.number_of(3), 1)
+        self.assertEqual(w.hunter.state, "candidate")
+
+    def test_person_seen_with_target_never_takes_the_lock(self):
+        # T dan P (mirip 0,80) terlihat bersama. P lewat di depan T, T tertutup.
+        w = World()
+        lookalike = blend(unit(0), unit(1), 0.80)
+        w.frame(0.0, (trk(1, cx=0.3), unit(0)), (trk(2, cx=0.7), lookalike))
+        w.hunter.lock(1, None, None, 0.0)
+        for t in (0.1, 0.6, 1.1):
+            w.frame(t, (trk(1, cx=0.3), unit(0)), (trk(2, cx=0.7), lookalike))
+        p_number = w.gallery.number_of(2)
+        for t in (1.5, 1.6, 1.7, 1.8, 1.9):
+            w.frame(t, (trk(2, cx=0.5), lookalike))
+            self.assertNotEqual(w.decide(t).state, "tracking")
+        self.assertEqual(w.hunter.state, "candidate")
+        self.assertEqual(w.hunter.candidate_id, p_number)
+        self.assertEqual(w.gallery.number_of(2), p_number)
+        self.assertIsNotNone(w.gallery.memory(p_number))
+        # T muncul lagi sebagai kotak baru: dikenali dan diikuti lagi.
+        for t in (2.0, 2.1, 2.2):
+            w.frame(t, (trk(2, cx=0.6), lookalike), (trk(9, cx=0.3), unit(0)))
+        self.assertEqual(w.decide(2.2).state, "tracking")
+        self.assertEqual(w.gallery.number_of(9), 1)
+        self.assertEqual(w.gallery.number_of(2), p_number)
 
     def test_outgoing_matches_carry_reacquired_score(self):
         from pilot_ai import outgoing_matches
@@ -149,9 +186,10 @@ class RelockTest(unittest.TestCase):
         w = World()
         w.frame(0.0, (trk(1, cx=0.25), unit(0)))
         w.hunter.lock(1, None, None, 0.0)
-        w.frame(0.1, (trk(1, cx=0.25), unit(0)), (trk(7, cx=0.75), unit(0)))
+        w.frame(0.1, (trk(1, cx=0.25), unit(0)))
         for t in (0.5, 0.6, 0.7):
             w.frame(t, (trk(7, cx=0.75), unit(0)))
+        self.assertEqual(w.decide(0.7).state, "tracking")
         self.assertEqual(outgoing_matches(w.hunter, 0.8)[1], w.hunter.reacquired_score)
         self.assertNotIn(1, outgoing_matches(w.hunter, 3.0))
 
@@ -209,10 +247,12 @@ class RelockTest(unittest.TestCase):
         for t in (21.0, 21.1, 21.2, 21.3, 21.4):
             w.frame(t, (trk(3), unit(0)))
             self.assertEqual(w.decide(t).state, "lost")
-        self.assertEqual(w.gallery.number_of(3), 1)
-        self.assertEqual(w.hunter.candidate_id, 1)
-        self.assertTrue(w.hunter.lock(1, None, None, 21.5))
+        # Setelah HILANG, orang yang mirip hanya ditandai kandidat; operator yang memutuskan.
+        self.assertIsNone(w.gallery.number_of(3))
+        self.assertEqual(w.hunter.candidate_id, -3)
+        self.assertTrue(w.hunter.lock(-3, None, None, 21.5))
         self.assertEqual(w.decide(21.5).state, "tracking")
+        self.assertEqual(w.gallery.number_of(3), 1)
 
     def test_swap_guard_moves_to_search(self):
         w = locked_world()

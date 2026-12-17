@@ -119,6 +119,7 @@ Setiap orang yang terlihat mendapat nomor yang tidak berubah: kalau #3 keluar la
 
 - Orang yang baru muncul berlabel `#?` paling lama 1 detik, selama AI mencocokkannya dengan orang yang pernah terlihat.
 - Nomor lama dipakai lagi hanya kalau kemiripannya ≥ 0,75, unggul ≥ 0,15 dari orang lain, dan menang 3 frame berturut-turut. Kalau ragu, AI memberi **nomor baru**, bukan nomor orang lain.
+- Nomor target yang sedang dikunci hanya dikembalikan oleh Memori Target (`hunter.py`), bukan oleh galeri. Orang yang pernah terlihat satu gambar dengan target tidak pernah dikunci ulang otomatis: paling jauh jadi KANDIDAT. Ini mencegah kunci pindah saat dua orang berpapasan.
 - Paling banyak 50 orang diingat. Orang yang 10 menit tidak terlihat dilupakan, kecuali target yang sedang dikunci.
 - Ciri hanya disimpan di memori selama program berjalan. Tidak ada gambar yang disimpan, dan wajah tidak dipakai.
 - Di bawah sekitar 3 fps deteksi, AI tidak sempat mengumpulkan 3 frame dalam 1 detik, jadi orang lebih sering mendapat nomor baru.

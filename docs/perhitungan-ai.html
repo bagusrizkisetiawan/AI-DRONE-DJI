@@ -80,11 +80,12 @@
             <ul>
               <li>skor tertinggi <strong>≥ 0,75</strong>,</li>
               <li>unggul <strong>≥ 0,15</strong> dari orang kedua di galeri,</li>
-              <li>unggul <strong>≥ 0,15</strong> dari kotak lain yang juga mirip orang itu (supaya dua orang mirip tidak berebut satu nomor),</li>
+              <li>unggul <strong>≥ 0,15</strong> dari kotak lain yang belum dikenal dan juga mirip orang itu (supaya dua orang mirip tidak berebut satu nomor),</li>
               <li>orang yang sama menang <strong>3 frame berturut-turut</strong>.</li>
             </ul>
           </li>
           <li><strong>Kalau dalam 1 detik syarat itu tidak terpenuhi</strong> → kotak mendapat <strong>nomor baru</strong>. Prinsipnya: kalau ragu, lebih baik nomor baru daripada nomor orang lain.</li>
+          <li><strong>Nomor target tidak pernah diberikan Galeri.</strong> Kalau kotak baru paling mirip dengan target yang sedang dikunci, Galeri menunggu. Hanya Memori Target (<a href="#cari">bagian 5</a>) yang boleh mengembalikan nomor target, karena ia juga membandingkan dengan semua kotak yang sudah bernomor.</li>
           <li><strong>Penjaga tukar:</strong> setiap 0,5 detik, kotak bernomor dicek lagi. Kalau skornya terhadap pemilik nomor di bawah 0,5 sebanyak 3 kali berturut-turut, nomornya dicabut dan kotak kembali menjadi <code>#?</code>.</li>
         </ol>
         <div class="pp-note">
@@ -130,15 +131,19 @@
             <tbody>
               <tr><td><span class="pp-status s-ok">MENGIKUTI</span></td><td>Target terlihat</td><td>Putar (dan maju, kalau diizinkan) mengikuti rumus bagian 8 dan 9</td></tr>
               <tr><td><span class="pp-status s-warn">MENCARI (n dtk)</span></td><td>Target tidak terlihat lebih dari 0,3 detik</td><td>Kalau target keluar lewat tepi kiri/kanan (5% terluar), drone berputar ke arah itu dengan separuh batas putar (mis. 15 °/s) paling lama 2 detik. Setelah itu diam. Tidak pernah maju</td></tr>
-              <tr><td><span class="pp-status s-ok">DITEMUKAN LAGI</span></td><td>Saat mencari, satu orang punya skor ≥ 0,75, unggul ≥ 0,15 dari yang lain, 3 frame berturut-turut. Atau Galeri mengembalikan nomor target ke kotak itu</td><td>Kembali mengikuti. Tampil 2 detik</td></tr>
-              <tr><td><span class="pp-status s-warn">KANDIDAT?</span></td><td>Saat mencari, orang paling mirip punya skor ≥ 0,55 tapi belum memenuhi syarat di atas</td><td>Hover. Operator mengetuk kotak "mirip" kalau memang orangnya</td></tr>
-              <tr><td><span class="pp-status s-bad">TARGET HILANG</span></td><td>20 detik sejak target hilang</td><td>Hover, follow dimatikan. AI <strong>tidak</strong> mengunci ulang sendiri, operator memilih lagi</td></tr>
+              <tr><td><span class="pp-status s-ok">DITEMUKAN LAGI</span></td><td>Saat mencari, satu orang punya skor ≥ 0,75, unggul ≥ 0,15 dari semua kotak lain, 3 frame berturut-turut, <strong>dan</strong> orang itu tidak pernah terlihat bersama target</td><td>Kembali mengikuti. Tampil 2 detik</td></tr>
+              <tr><td><span class="pp-status s-warn">KANDIDAT?</span></td><td>Saat mencari, orang paling mirip punya skor ≥ 0,55 tapi belum memenuhi syarat di atas, atau orang itu pernah terlihat bersama target</td><td>Hover. Operator mengetuk kotak "mirip" kalau memang orangnya</td></tr>
+              <tr><td><span class="pp-status s-bad">TARGET HILANG</span></td><td>20 detik sejak target hilang</td><td>Hover, follow dimatikan. Orang yang mirip tetap ditandai "mirip NN%?", tapi AI <strong>tidak</strong> mengunci ulang sendiri. Operator yang mengetuk</td></tr>
             </tbody>
           </table>
         </div>
         <div class="pp-note">
           <div class="pp-note-title">Contoh</div>
           <p>Target berjalan keluar lewat kanan layar. Setelah 0,3 detik: <em>MENCARI (20 dtk)</em>, drone berputar ke kanan 15 °/s selama 2 detik (sekitar 30°). Target terlihat lagi dengan skor 0,84, 0,86, 0,85 tiga frame berturut-turut, sedangkan orang lain hanya 0,40 → <em>DITEMUKAN LAGI</em>, muncul pesan "Target ditemukan lagi (cocok 85%)".</p>
+        </div>
+        <div class="pp-note warn">
+          <div class="pp-note-title"><i class="bi bi-people"></i> Dua orang berpapasan</div>
+          <p>Selama mengikuti, AI mencatat semua orang yang terlihat <strong>di gambar yang sama</strong> dengan target. Mereka pasti bukan target, karena satu orang tidak bisa berada di dua kotak sekaligus. Kalau salah satu dari mereka lewat di depan target dan target tertutup, orang itu paling jauh menjadi KANDIDAT, tidak pernah diikuti otomatis, walaupun skornya tinggi. Begitu target asli muncul lagi, ia dikenali dan diikuti lagi.</p>
         </div>
         <p>Kalau Galeri mencabut nomor target dari kotak yang sedang diikuti (penjaga tukar di bagian 3), AI langsung masuk MENCARI. Dengan begitu drone tidak terus mengikuti orang yang ternyata bukan target.</p>
 

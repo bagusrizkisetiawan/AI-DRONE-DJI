@@ -179,17 +179,40 @@ class Hunter:
         self._streak_track: int | None = None
         self._streak = 0
         self._reacquired_at: float | None = None
+        # Orang yang pernah terlihat satu frame dengan target pasti bukan target:
+        # mereka paling jauh menjadi KANDIDAT, tidak pernah dikunci ulang otomatis.
+        self._alongside_numbers: set[int] = set()
+        self._alongside_tracks: set[int] = set()
 
     def _start_tracking(self, number: int, box: Box, track_id: int | None, now: float) -> None:
         reacquired_at, reacquired_score = self._reacquired_at, self.reacquired_score
+        alongside = (self._alongside_numbers, self._alongside_tracks)
         same_target = number == self.locked_id
         self._reset()
         if same_target:
             self._reacquired_at, self.reacquired_score = reacquired_at, reacquired_score
+            self._alongside_numbers, self._alongside_tracks = alongside
+            if track_id is not None:
+                # Operator mengonfirmasi orang ini sebagai target.
+                self._alongside_tracks.discard(track_id)
         self.locked_id = number
         self.gallery.pinned = number
         self._state = self.TRACKING
         self._see(box, track_id, now)
+        self._note_alongside()
+
+    def _note_alongside(self) -> None:
+        for track in self.tracks:
+            if track.id == self.locked_id:
+                continue
+            if track.id > 0:
+                self._alongside_numbers.add(track.id)
+            track_id = self.gallery.track_of(track.id)
+            if track_id is not None:
+                self._alongside_tracks.add(track_id)
+
+    def _seen_with_target(self, track: Track) -> bool:
+        return track.id in self._alongside_numbers or self.gallery.track_of(track.id) in self._alongside_tracks
 
     def _see(self, box: Box, track_id: int | None, now: float) -> None:
         self._last_box = box
@@ -238,6 +261,7 @@ class Hunter:
         self.matches, self.candidate_id = {}, None
         self._streak_track, self._streak = None, 0
         self._see(target.box, track_id, now)
+        self._note_alongside()
 
     def _mark_reacquired(self, appearance: Appearance | None, now: float, score: float | None = None) -> None:
         memory = self.memory
@@ -268,7 +292,8 @@ class Hunter:
         if self._state == self.LOST:
             self.candidate_id = best[1].id if best is not None and best[0] >= self.config.weak else None
             return
-        if best is not None and best[0] >= self.config.strong and best[0] - second >= self.config.margin:
+        strong = best is not None and best[0] >= self.config.strong and best[0] - second >= self.config.margin
+        if strong and not self._seen_with_target(best[1]):
             score, track = best
             track_id = self.gallery.track_of(track.id)
             self._streak = self._streak + 1 if track_id == self._streak_track else 1
