@@ -16,6 +16,9 @@ secrets.properties
 ai_laptop/.venv/
 __pycache__/
 *.pt
+*.onnx
+# Rekaman video uji (orang di dalamnya tidak boleh tersebar)
+*.mp4
 
 # Keystore tanda tangan (repo publik): salin dari PERISAI FLY, lihat README.
 *.jks

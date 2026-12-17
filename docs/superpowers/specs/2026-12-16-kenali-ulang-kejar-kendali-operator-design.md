@@ -1,7 +1,7 @@
 # Rancangan: Kenali Ulang Target, Mode Kejar, dan Operator Tetap Mengemudi
 
 Tanggal: 16 Desember 2026
-Status: siap disetujui
+Status: disetujui 16 Desember 2026. Diperbarui 17 Desember 2026: nomor tetap untuk semua orang (§5.1a)
 Berlaku untuk: mode **AI LAPTOP** (Python + YOLO di laptop, aplikasi PERISAI PILOT di HP)
 
 ---
@@ -13,6 +13,7 @@ Permintaan dari pemilik proyek, dalam kata-katanya sendiri:
 1. AI tetap bisa men-*tracking* orang yang dikunci **walau orang itu menghilang dari frame lalu muncul lagi**.
 2. Kalau orangnya **lari atau berpindah cepat**, drone **ikut mengejar lebih cepat**.
 3. Selama AI sedang tracking, drone **tetap bisa dikendalikan operator**, karena AI bisa saja mau menabrak sesuatu.
+4. AI **mengenali dan mengingat orang**, supaya nomor di kotak orang **tidak berubah-ubah**. *(Permintaan 17 Desember. Pemilik memilih nomor tetap untuk semua orang yang terlihat, bukan hanya untuk target.)*
 
 Alasannya (bacaan kami, bukan kata pemilik): supaya drone bisa dipakai mengikuti satu orang dalam situasi nyata. Saat ini drone hanya cocok untuk demo orang berjalan pelan di tengah layar. Satu ketukan operator di awal harus cukup, dan operator tetap menjadi pengaman terakhir.
 
@@ -36,6 +37,7 @@ Alasannya (bacaan kami, bukan kata pemilik): supaya drone bisa dipakai mengikuti
 2. **Mode kejar:** drone bisa mengikuti orang yang berlari sampai **5 m/s** di lapangan terbuka tanpa tertinggal jauh. Caranya dengan memperkirakan gerak orang, bukan sekadar bereaksi.
 3. **Operator ikut mengemudi:** selama AI mengikuti, operator bisa memakai stik RC untuk naik/turun, geser kiri/kanan, mengerem/mundur, dan berputar. Sumbu yang disentuh operator **langsung** dikuasai operator, dan AI tidak melawan.
 4. Setiap keputusan AI terlihat di HP: siapa target, seberapa yakin, sedang mencari atau mengikuti, dan sumbu mana yang dipegang operator.
+5. **Nomor tetap:** setiap orang yang terlihat mendapat nomor yang tetap selama program AI berjalan. Kalau ia keluar layar lalu kembali, nomornya sama. Kalau AI ragu, orang itu diberi nomor baru, bukan nomor orang lain.
 
 ### Bukan sasaran (tidak dikerjakan di sini)
 - **Pengenalan wajah.** Wajah tidak dipakai sama sekali (lihat §7).
@@ -43,9 +45,11 @@ Alasannya (bacaan kami, bukan kata pemilik): supaya drone bisa dipakai mengikuti
 - AI mengatur **ketinggian** atau **geser samping**. Kedua sumbu itu tetap milik operator.
 - Penghindar rintangan otomatis. Mini 3 tidak punya sensornya, jadi operatorlah penghindarnya.
 - Mengikuti lebih dari satu orang, atau menyimpan foto orang.
+- Mengingat orang antar-sesi. Setelah program AI berhenti, semua nomor mulai lagi dari 1.
 
 ### Anti-sasaran (gagal walaupun secara teknis berjalan)
 - Drone **mengejar cepat orang yang salah**.
+- Dua kotak yang terlihat bersamaan memakai **nomor yang sama**, atau seseorang memakai **nomor orang lain**.
 - AI **melawan stik operator**, atau operator harus menunggu sebelum stiknya berefek.
 - Tombol STOP, saklar mode, atau tombol pause menjadi lebih lambat atau tidak andal dibanding sekarang.
 - Gambar atau ciri orang tersimpan ke disk atau dikirim ke luar laptop dan HP.
@@ -103,11 +107,11 @@ Pemilik proyek menyerahkan cara pembuatannya kepada kami. Pilihan di bawah adala
 ### 5.0 Gambaran
 
 ```
-Kamera ─RTSP─▶ Laptop:  YOLO ─▶ BoT-SORT (nomor sementara)
+Kamera ─RTSP─▶ Laptop:  YOLO ─▶ BoT-SORT (nomor sementara, tidak ditampilkan)
                                    │
                                    ▼
-                          Memori Target (ReID + warna)  ◀── ketukan operator
-                                   │  "siapa target sekarang?"
+                          Galeri Orang (ReID + warna, nomor tetap)  ◀── ketukan operator
+                                   │  "ini orang nomor berapa? siapa target?"
                                    ▼
                           Pemburu: IKUTI / CARI / KANDIDAT / HILANG
                                    │
@@ -126,7 +130,7 @@ Pekerjaan dibagi menjadi **satu cek awal dan tiga tahap**. Setiap tahap berhenti
 | Urutan | Isi | Titik uji pemilik sebelum lanjut |
 |---|---|---|
 | **Tahap 0: Cek perangkat** | Versi uji kecil (§5.7): menampilkan nilai keempat stik RC selama Virtual Stick menyala, dan tes arah maju di DJI Simulator | Level 0, baling-baling dilepas. Hasilnya: stik terbaca atau tidak, dan arah maju benar atau terbalik |
-| **Tahap 1: Kenali ulang target** (§5.1, §5.2) | Memori Target, pemburu, protokol v2 bagian tracks/cmd, tampilan | Level 1: putar saja, orang keluar frame lalu kembali, dua orang berpapasan |
+| **Tahap 1: Kenali ulang target** (§5.1, §5.1a, §5.2) | Galeri Orang (nomor tetap), Memori Target, pemburu, protokol v2 bagian tracks/cmd, tampilan | Level 1: putar saja, orang keluar frame lalu kembali (nomornya sama), dua orang berpapasan |
 | **Tahap 2: Operator ikut mengemudi** (§5.3) | Penengah Stik, baris sumbu di HUD, joystick layar di simulasi | Level 0 lalu Level 1: operator naik, geser, dan mengerem selama follow |
 | **Tahap 3: Mode kejar** (§5.4) | Prediksi gerak, rumus baru, Mode Kejar dan syaratnya | Level 2 (maju pelan), lalu Level 3 (kejar 3 m/s, kemudian 5 m/s) |
 
@@ -141,16 +145,37 @@ Urutan ini disengaja. Mengejar cepat baru boleh dikerjakan setelah identitas tar
 - `track_buffer` disetel sekitar 2 detik berdasarkan fps nyata.
 - Apakah ReID di dalam BoT-SORT ikut dinyalakan, diputuskan pembuat berdasarkan hasil ukur beban dan fps.
 
-Nomor dari BoT-SORT hanya berlaku sebentar. **Identitas target dipegang oleh Memori Target**, bukan oleh nomor.
+Nomor dari BoT-SORT hanya berlaku sebentar dan **tidak ditampilkan**. Nomor di kotak adalah nomor tetap dari Galeri Orang (§5.1a).
 
-**Memori Target** adalah komponen Python baru (`perisai_ai/target_memory.py`). Isinya ada selama target terkunci dan hanya disimpan di RAM:
+**Memori Target** adalah memori milik orang yang sedang dikunci di Galeri Orang (§5.1a). Setiap orang di galeri punya memori dengan isi yang sama, dan semuanya hanya disimpan di RAM:
 - **Sidik rupa:** vektor ReID dari `yolo26n-reid.onnx` (lewat kelas `ReID` Ultralytics), disimpan sebagai galeri berisi sampai sekitar 20 sampel terbaru yang berkualitas.
 - **Sidik warna:** histogram HSV untuk badan atas (sekitar 20–55% tinggi kotak) dan badan bawah (sekitar 55–95%), plus nama warna dominan untuk ditampilkan, misalnya "baju merah, celana hitam".
 - **Sampel baru hanya diambil kalau kualitasnya bagus**: keyakinan YOLO ≥ 0,6, kotak tidak bertumpuk dengan orang lain (IoU < 0,1), tinggi kotak ≥ 8% frame, dan paling banyak 2 sampel per detik. Ini supaya galeri tidak tercemar orang lain saat berpapasan.
 - **Penjaga tukar-orang:** setiap sekitar 0,5 detik, kotak yang sedang dikunci dibandingkan dengan galeri. Kalau kemiripannya turun di bawah ambang (pembuat menyetelnya, awalnya sekitar 0,5) selama 3 kali berturut-turut, nomor itu dianggap **bukan target lagi**, dan pemburu pindah ke CARI.
-- Dihapus saat operator melepas kunci, laptop terputus, atau program berhenti. **Tidak pernah ditulis ke disk.**
+- Kunci dilepas saat operator melepas kunci atau laptop terputus. Memori orangnya tetap di Galeri Orang sampai dilupakan atau program berhenti (§5.1a). **Tidak pernah ditulis ke disk.**
 
 **Skor kecocokan** kandidat = gabungan berbobot dari kemiripan ReID (nilai terbaik terhadap galeri) dan kemiripan warna. Bobot awalnya 0,7 untuk ReID dan 0,3 untuk warna, lalu dikalibrasi pembuat dengan video rekaman (§6).
+
+### 5.1a Nomor tetap untuk semua orang: Galeri Orang (laptop)
+
+*(Ditambahkan 17 Desember atas permintaan pemilik: nomor di kotak tidak boleh berubah-ubah, untuk semua orang.)*
+
+**Galeri Orang** (`perisai_ai/person_gallery.py`) menyimpan satu memori untuk setiap orang yang pernah terlihat. Isi memori dan aturan sampel bagusnya sama dengan §5.1. Galeri memetakan nomor sementara BoT-SORT ke **nomor tetap**.
+
+- **Nomor tetap** dibagikan mulai dari 1 dan terus naik. Nomor tidak pernah dipakai ulang selama program berjalan.
+- **Kotak baru** berstatus *belum dikenal* dan berlabel `#?`. Paling lama 1 detik kemudian, AI memutuskan:
+  - Kotak dicocokkan dengan orang di galeri yang **sedang tidak terlihat**. Nomor lama dipakai lagi hanya kalau skornya ≥ ambang kuat, selisih dengan calon kedua ≥ margin, dan bertahan 3 frame berturut-turut. Aturan ini sama dengan kunci ulang target (§5.2).
+  - Kalau syarat itu tidak terpenuhi dalam 1 detik, termasuk kalau belum ada sampel bagus, kotak mendapat **nomor baru**.
+  - Kalau tidak ada orang di galeri yang sedang tidak terlihat, kotak langsung mendapat nomor baru.
+  - Prinsipnya: **lebih baik nomor baru daripada nomor orang lain.**
+- **Satu nomor hanya untuk satu kotak** pada satu waktu.
+- Kotak yang track-nya disambung BoT-SORT tetap memakai nomornya tanpa dinilai ulang.
+- **Penjaga tukar-orang** berlaku untuk semua kotak bernomor, dicek bergiliran sekitar setiap 0,5 detik. Kalau gagal 3 kali, kotak kembali *belum dikenal* lalu diputuskan ulang.
+- Setelah diputuskan, nomor sebuah kotak hanya bisa berubah kalau kotak itu diakui sebagai **target**: lewat kunci ulang otomatis selama CARI/KANDIDAT, atau saat operator mengetuk kandidat. Kotak itu lalu mengambil nomor target, dan memori nomor lamanya digabung ke memori target.
+- **Batas ingatan:** paling banyak 50 orang. Orang yang 10 menit tidak terlihat dilupakan, dan kalau datang lagi ia mendapat nomor baru. Semua dihapus saat program berhenti.
+- **Sambungan ke HP putus sebentar:** nomor dan memori tetap disimpan, tapi kunci target tetap dilepas seperti sebelumnya.
+- **Beban:** ReID dihitung setiap frame untuk kotak *belum dikenal* (paling lama 1 detik), dan bergiliran sekitar 2 kali per detik untuk kotak bernomor. Kalau deteksi turun di bawah 10 fps, pembuat membatasi jumlah kotak yang dihitung per frame.
+- **Keterbatasan:** orang yang jauh atau kecil, ganti jaket, atau terus membelakangi kamera bisa mendapat nomor baru. Ini disengaja: AI tidak menebak.
 
 ### 5.2 Pemburu: keadaan target (laptop)
 
@@ -177,9 +202,10 @@ Nomor dari BoT-SORT hanya berlaku sebentar. **Identitas target dipegang oleh Mem
   1. Skor ≥ ambang kuat.
   2. Selisih skornya dengan kandidat kedua ≥ margin. Jadi kalau ada dua orang yang mirip, AI **tidak** memilih sendiri.
   3. Kondisi 1 dan 2 bertahan 3 frame berturut-turut.
-  Setelah kunci ulang, follow langsung lanjut, dan HP menampilkan pesan "Target ditemukan lagi (cocok 87%)".
+  Setelah kunci ulang, kotak itu memakai nomor target, follow langsung lanjut, dan HP menampilkan pesan "Target ditemukan lagi (cocok 87%)".
+  Selama CARI dan KANDIDAT, kotak yang sudah bernomor lain pun tetap dinilai terhadap target, supaya target yang sempat diberi nomor baru masih bisa dikenali.
 - **KANDIDAT:** ada orang dengan skor di atas ambang lemah, tapi belum memenuhi syarat kunci ulang otomatis. Drone tetap hover. Kotak kandidat ditandai "mirip 72%?" di HP dan di jendela laptop. Operator mengetuknya untuk mengonfirmasi.
-- **HILANG:** setelah 20 detik tanpa hasil. **Follow dimatikan otomatis** dan drone hover. Memori Target tetap disimpan sampai operator melepas kunci, jadi orang yang mirip tetap ditandai sebagai KANDIDAT. Tapi setelah HILANG, AI **tidak pernah mengunci ulang secara otomatis**. Untuk melanjutkan, operator mengetuk kandidat atau orang lain, lalu menekan MULAI FOLLOW lagi. *(Keputusan kami.)*
+- **HILANG:** setelah 20 detik tanpa hasil. **Follow dimatikan otomatis** dan drone hover. Memori Target tetap disimpan sampai operator melepas kunci, jadi orang yang mirip tetap ditandai sebagai KANDIDAT. Kalau Galeri Orang mengenali target kembali (kotaknya memakai nomor target), kotak itu juga ditandai kandidat. Tapi setelah HILANG, AI **tidak pernah mengunci ulang secara otomatis**. Untuk melanjutkan, operator mengetuk kandidat atau orang lain, lalu menekan MULAI FOLLOW lagi. *(Keputusan kami.)*
 - Mode kejar (§5.4) **tidak pernah aktif** di luar keadaan IKUTI. Setelah kunci ulang otomatis, kecepatan kejar naik pelan dari nol (dibatasi percepatan), tidak langsung penuh.
 
 Pembuat menyetel ambang kuat, ambang lemah, dan margin dengan video rekaman. Tujuannya: **lebih baik bertanya kepada operator daripada salah orang.**
@@ -249,6 +275,7 @@ Versi protokol naik dari 1 ke 2. Kedua sisi menolak sambungan dengan versi berbe
 
 - **Laptop → HP `cmd`:** `state` bertambah `search` dan `candidate`. Ditambah `chase: bool` (perintah ini memakai batas kejar).
 - **Laptop → HP `tracks`:**
+  - `id` setiap kotak adalah nomor tetap. Kotak *belum dikenal* dikirim dengan `id` negatif sementara dan `pending: true`.
   - Setiap kotak boleh punya `match` (0–1, kemiripan dengan target).
   - Ditambah `candidate` (nomor kandidat atau null).
   - Ditambah `target: {colors: "baju merah, celana hitam", reacquired: bool}`.
@@ -259,13 +286,14 @@ Versi protokol naik dari 1 ke 2. Kedua sisi menolak sambungan dengan versi berbe
 ### 5.6 Tampilan
 
 **HP:**
+- Kotak memakai nomor tetap. Kotak *belum dikenal* berlabel `#?`.
 - Status baru: MENCARI (12 dtk), KANDIDAT?, DITEMUKAN LAGI, MODE KEJAR.
 - Kotak kandidat diberi garis putus-putus dengan label "mirip 72%?".
 - Di bawah status ada baris ciri target ("baju merah, celana hitam").
 - Baris sumbu operator (§5.3).
 - Pengaturan baru: Mode Kejar, Kecepatan kejar maks, Jarak yang diinginkan, Batas jarak, "Arah maju sudah dicek", dan Mode stik RC.
 
-**Jendela laptop:** sama dengan HP, ditambah garis prediksi (ke mana AI memperkirakan orangnya bergerak). Baris status Terminal ditambah `cari=…` dan `cocok=…`.
+**Jendela laptop:** sama dengan HP, ditambah garis prediksi (ke mana AI memperkirakan orangnya bergerak). Baris status Terminal ditambah `cari=…`, `cocok=…`, dan `ingat=…` (jumlah orang di Galeri Orang).
 
 **Dokumentasi:** halaman Perhitungan AI, Alur Aplikasi ke AI, dan Cara Menjalankan diperbarui setelah setiap tahap selesai.
 
@@ -283,13 +311,13 @@ Tahap 0 tidak mengubah perilaku terbang yang sudah ada.
 ## 6. Cara menguji
 
 **Otomatis (setiap tahap):**
-- Python: Memori Target (galeri, kualitas sampel, penjaga tukar-orang), mesin keadaan pemburu (semua transisi, termasuk dua kandidat mirip → KANDIDAT, bukan kunci otomatis), Kalman/prediksi, rumus kejar dan batasnya, serta protokol v2.
+- Python: Galeri Orang (nomor lama dipakai lagi, ragu → nomor baru, satu nomor satu kotak, lupa setelah 10 menit, batas 50 orang), Memori Target (galeri, kualitas sampel, penjaga tukar-orang), mesin keadaan pemburu (semua transisi, termasuk dua kandidat mirip → KANDIDAT, bukan kunci otomatis), Kalman/prediksi, rumus kejar dan batasnya, serta protokol v2.
 - Kotlin: Penengah Stik (pengambilalihan per sumbu, 1,5 dtk kembali, rem mematikan kejar, watchdog tetap jalan), syarat menyalakan Mode Kejar, batas percepatan, dan protokol v2.
 
 **Simulasi:**
 - Orang simulasi diberi **warna celana**, dan sebagian kadang **berlari 3–5 m/s**, termasuk keluar dari lapangan pandang lalu kembali.
 - Joystick layar untuk Penengah Stik.
-- Skenario yang wajib lolos: target keluar kiri lalu kembali (kunci ulang otomatis), dua orang berpapasan (kunci tidak pindah), dua orang berbaju sama (harus KANDIDAT, bukan otomatis), target berlari 4 m/s selama 20 detik (target tetap di dalam frame, dan jaraknya tidak melebar lebih dari 3 m dari jarak yang diinginkan), dan operator menarik rem saat kejar.
+- Skenario yang wajib lolos: orang yang bukan target keluar lalu kembali (nomornya sama), target keluar kiri lalu kembali (kunci ulang otomatis), dua orang berpapasan (kunci tidak pindah), dua orang berbaju sama (harus KANDIDAT, bukan otomatis), target berlari 4 m/s selama 20 detik (target tetap di dalam frame, dan jaraknya tidak melebar lebih dari 3 m dari jarak yang diinginkan), dan operator menarik rem saat kejar.
 
 **Video rekaman:**
 - Opsi baru `--video berkas.mp4` (diputar pada kecepatan aslinya) supaya ambang ReID dan warna bisa disetel di meja.
@@ -312,7 +340,7 @@ Untuk setiap titik uji, pembuat menyiapkan APK terbaru, daftar langkah uji singk
 ## 7. Privasi dan keselamatan
 
 - **Wajah tidak dipakai.** Dari udara, wajah kecil dan sering membelakangi kamera. Selain itu, data wajah termasuk data biometrik (data pribadi yang bersifat spesifik menurut UU PDP No. 27/2022), yang menuntut perlakuan lebih ketat.
-- Ciri yang dipakai (vektor ReID dan histogram warna) hanya ada di RAM selama target terkunci. Tidak disimpan dan tidak dikirim ke luar.
+- Ciri yang dipakai (vektor ReID dan histogram warna) disimpan untuk **setiap orang yang terlihat**, tapi hanya di RAM selama program AI berjalan: paling banyak 50 orang, dilupakan 10 menit setelah terakhir terlihat, dan semuanya hilang saat program berhenti. Ciri ini tidak pernah ditulis ke disk dan tidak dikirim ke luar laptop. HP hanya menerima nomor, kotak, dan keterangan warna target. *(Keputusan pemilik, 17 Desember: nomor tetap untuk semua orang.)*
 - Uji dan rekaman hanya dengan orang yang sudah setuju.
 - Operator selalu bisa mengambil alih: per sumbu lewat stik, atau penuh lewat saklar mode, tombol pause, atau STOP.
 
@@ -322,6 +350,7 @@ Untuk setiap titik uji, pembuat menyiapkan APK terbaru, daftar langkah uji singk
 
 - Nilai ambang ReID dan warna, margin, bobot gabungan, dan apakah ReID di dalam BoT-SORT dinyalakan. Semuanya ditetapkan dari hasil ukur.
 - Varian model ReID (`n` atau `s`), selama deteksi tetap ≥ 10 fps di laptop uji.
+- Cara membagi hitungan ReID antar-kotak per frame (§5.1a), selama deteksi tetap ≥ 10 fps.
 - Bentuk tepat filter Kalman dan nilai penguatan (gain) kontrolnya.
 - Cara memutar video rekaman (`--video`), cara kerja joystick layar simulasi, dan detail tampilan, selama mengikuti gaya PERISAI yang sudah ada.
 - Cara membaca mode stik RC dari SDK kalau tersedia. Kalau tidak, cukup dari Pengaturan.
@@ -345,3 +374,8 @@ Untuk setiap titik uji, pembuat menyiapkan APK terbaru, daftar langkah uji singk
 | Batas operator | 5 m/s mendatar, 2 m/s vertikal, 60°/s, tanpa batas percepatan, di semua mode |
 | Batas jarak | Berlaku untuk semua maju/mundur AI kalau ada titik lepas landas. Tanpa GPS: follow biasa boleh, kejar tidak |
 | Rekaman video uji | Dengan ffmpeg terpisah, bukan fitur program AI |
+| Nomor tetap | Untuk semua orang yang terlihat *(keputusan pemilik)* |
+| Kotak baru sebelum dikenali | Berlabel `#?` paling lama 1 dtk, lalu memakai nomor lama (kalau yakin) atau nomor baru |
+| Kalau AI ragu siapa orangnya | Nomor baru, bukan nomor orang lain |
+| Lama mengingat orang | Selama program berjalan. Dilupakan 10 menit setelah terakhir terlihat, paling banyak 50 orang |
+| Sambungan HP putus sebentar | Nomor dan memori tetap disimpan, kunci target dilepas |

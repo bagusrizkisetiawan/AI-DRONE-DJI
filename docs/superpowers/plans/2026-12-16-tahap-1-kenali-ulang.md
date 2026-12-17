@@ -2,27 +2,27 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** AI laptop mengingat rupa dan warna baju/celana orang yang dikunci. Orang itu dicari dan dikunci ulang setelah keluar frame atau tertutup, dan kunci tidak pindah saat dua orang berpapasan. Aplikasi menampilkan keadaan MENCARI, KANDIDAT, dan DITEMUKAN LAGI.
+**Goal:** AI laptop mengenali dan mengingat setiap orang yang terlihat, sehingga nomor di kotak tetap sama walaupun orangnya keluar frame lalu kembali. Orang yang dikunci dicari dan dikunci ulang setelah keluar frame atau tertutup, dan kunci tidak pindah saat dua orang berpapasan. Aplikasi menampilkan keadaan MENCARI, KANDIDAT, dan DITEMUKAN LAGI.
 
 **Architecture:**
 - **Laptop:**
   - `IouTracker` diganti BoT-SORT bawaan Ultralytics (`YoloPersonTracker`).
-  - Identitas dipegang `TargetMemory` (galeri vektor ReID dari `yolo26n-reid.onnx`, ditambah histogram warna badan atas/bawah).
+  - Identitas dipegang `PersonGallery`: nomor tetap untuk semua orang, dan setiap orang punya `PersonMemory` (galeri vektor ReID dari `yolo26n-reid.onnx`, ditambah histogram warna badan atas/bawah). Memori target = memori orang yang dikunci.
   - Mesin keadaan `Hunter` (IKUTI/CARI/KANDIDAT/HILANG) menggantikan `FollowBrain`.
 - **Protokol:** naik ke versi 2.
 - **Aplikasi:** `RemotePilot` memetakan keadaan baru ke `PilotStatus` dan menampilkannya. Simulasi diberi warna celana dan orang yang kadang berlari.
 
 **Tech Stack:** Python 3.13, Ultralytics 8.4.237 (BoT-SORT, `ReID`), onnxruntime, OpenCV, NumPy, unittest. Di aplikasi: Kotlin, Compose, kotlinx.serialization JSON (sudah dipakai `RemoteProtocol`), JUnit4.
 
-**Spec:** `docs/superpowers/specs/2026-12-16-kenali-ulang-kejar-kendali-operator-design.md` (§5.1, §5.2, §5.5, §5.6, §6, §7)
+**Spec:** `docs/superpowers/specs/2026-12-16-kenali-ulang-kejar-kendali-operator-design.md` (§5.1, §5.1a, §5.2, §5.5, §5.6, §6, §7)
 
-**Prasyarat:** Tahap 0 selesai, dan pemilik sudah melaporkan hasil uji Level 0.
+**Prasyarat:** Tahap 0 selesai. Tahap 1 boleh dimulai sebelum uji Level 0, karena tidak bergantung pada hasilnya *(keputusan pemilik, 17 Desember)*.
 
 ## Global Constraints
 
-- Proyek ini **bukan repo git**. Tidak ada langkah commit. Setiap tugas diakhiri dengan verifikasi.
-- **Unduhan baru (`onnxruntime`, `yolo26n-reid.onnx`) wajib minta izin pemilik dulu**, lengkap dengan nama, sumber, dan ukurannya.
-- **Wajah tidak dipakai.** Ciri orang (vektor ReID dan histogram) hanya ada di RAM selama target terkunci. Tidak pernah ditulis ke disk atau dikirim ke luar laptop dan HP.
+- Repo git **publik** `origin` (https://github.com/bagusrizkisetiawan/AI-DRONE-DJI.git). Kerjakan di branch `tahap-1-kenali-ulang` yang dibuat dari `tahap-0-cek-perangkat`. Setiap tugas diakhiri commit (Conventional Commits, dengan baris Co-Authored-By) lalu push. Jangan commit `secrets.properties`, keystore, model (`*.pt`, `*.onnx`), atau rekaman video.
+- **Unduhan baru wajib izin pemilik dulu**, lengkap dengan nama, sumber, dan ukurannya: `onnxruntime` 1.32.0 dari PyPI (22,5 MB, ditambah `protobuf` 0,5 MB dan `flatbuffers` 0,03 MB), dan `yolo26n-reid.onnx` dari rilis GitHub `ultralytics/assets` v8.4.0 (9,9 MB).
+- **Wajah tidak dipakai.** Ciri orang (vektor ReID dan histogram) disimpan untuk setiap orang yang terlihat, tapi hanya di RAM selama program AI berjalan. Tidak pernah ditulis ke disk atau dikirim ke luar laptop. HP hanya menerima nomor, kotak, dan keterangan warna target.
 - Angka awal dari rancangan, disimpan sebagai konstanta yang bisa disetel:
   - Galeri ≤ 20 sampel, ≤ 2 sampel per detik.
   - Syarat sampel bagus: keyakinan ≥ 0,6, tinggi kotak ≥ 8% frame, IoU dengan orang lain < 0,1, dan kotak tidak menyentuh tepi frame (≤ 1%).
@@ -31,7 +31,8 @@
   - Ambang kuat 0,75, ambang lemah 0,55, margin 0,15, konfirmasi 3 frame berturut-turut.
   - Tak terlihat > 0,3 dtk → CARI. Batas mencari 20 dtk → HILANG.
   - Putar cari: setengah batas putar, paling lama 2 dtk, hanya kalau keluar lewat tepi kiri/kanan (tepi = 5%).
-  - Penjaga tukar-orang: dicek setiap 0,5 dtk, ambang 0,5, gagal 3 kali → CARI.
+  - Penjaga tukar-orang: dicek setiap 0,5 dtk, ambang 0,5, gagal 3 kali → CARI (target) atau *belum dikenal* (orang lain).
+  - Galeri Orang: kotak *belum dikenal* diputuskan paling lama 1,0 dtk. Paling banyak 50 orang. Dilupakan setelah 600 dtk tak terlihat. Nomor tidak pernah dipakai ulang.
 - **HILANG:** follow dimatikan aplikasi. Memori tetap ada sampai operator melepas kunci. **Tidak ada kunci ulang otomatis** setelah HILANG, dan kandidat tetap ditandai.
 - Mode kejar, Penengah Stik, dan perubahan rumus gerak **bukan** bagian tahap ini. Gerak di keadaan IKUTI tetap memakai `follow_command` yang ada.
 - Versi protokol = **2**. Kalau versinya berbeda, aplikasi menutup sambungan dengan kode **4426**, dan program AI berhenti dengan pesan yang jelas.
@@ -43,9 +44,9 @@
 
 1. **Model ReID tidak ada, `onnxruntime` belum terpasang, atau tidak ada internet saat program mulai.** Program berhenti sebelum menyambung ke aplikasi, dengan pesan yang menyebut cara memperbaikinya (kode keluar 2). Program tidak boleh crash di tengah terbang. → `test_appearance.ReidEncoderTest.test_missing_model_raises_clear_error` (Task 1).
 2. **Kotak sangat kecil (jauh) atau terpotong tepi frame.** Tidak crash. `color_signature` mengembalikan None untuk daerah < 4×4 px, dan `good_sample` menolak kotak yang menyentuh tepi. → tes di Task 1 dan Task 3.
-3. **Operator mengetuk orang lain (bukan kandidat) saat CARI, KANDIDAT, atau HILANG.** Memori lama dibuang dan dibuat memori baru, tidak dicampur. → `test_hunter.test_tap_other_person_starts_new_memory` (Task 4).
-4. **Laptop tersambung ulang, atau operator melepas kunci saat CARI.** Semua direset, dan tidak ada kunci ulang otomatis sesudahnya. → `test_hunter.test_unlock_clears_memory_no_relock` (Task 4).
-5. **Video basi saat CARI.** Keadaan `stale` didahulukan, jadi tidak ada putar cari. → `test_hunter.test_stale_video_overrides_search` (Task 4).
+3. **Operator mengetuk orang lain (bukan kandidat) saat CARI, KANDIDAT, atau HILANG.** Kunci pindah ke nomor orang itu, dan memori kedua orang tidak dicampur. → `test_hunter.test_tap_other_person_locks_that_number` (Task 4).
+4. **Laptop tersambung ulang, atau operator melepas kunci saat CARI.** Kunci dilepas dan tidak ada kunci ulang otomatis sesudahnya, tapi nomor orang tetap diingat. → `test_hunter.test_unlock_clears_memory_no_relock` (Task 4) dan `test_person_gallery.test_forget_tracks_keeps_memories` (Task 3).
+5. **Dua orang berbaju sama yang sama-sama pernah terlihat, lalu masuk lagi.** Mereka tidak boleh saling bertukar nomor. Kalau AI ragu → nomor baru. → `test_person_gallery.test_unsure_gets_new_number` dan `test_one_number_one_box` (Task 3).
 
 ---
 
@@ -70,7 +71,7 @@
 - [ ] **Step 1: Minta izin unduhan ke pemilik.**
   - Cek ukuran wheel `onnxruntime` untuk macOS arm64 / Python 3.13 (dari JSON PyPI).
   - Cek ukuran aset `yolo26n-reid.onnx` (HEAD ke URL rilis aset Ultralytics yang dipakai `attempt_download_asset`).
-  - Tanyakan ke pemilik dengan menyebut nama, sumber, dan ukuran. **Tunggu sampai disetujui.**
+  - Tanyakan ke pemilik dengan menyebut nama, sumber, dan ukuran (sudah dicek 17 Desember, lihat Global Constraints). **Tunggu sampai disetujui.**
 - [ ] **Step 2: Pasang paket dan unduh model.** Run (dari `ai_laptop/`): `.venv/bin/pip install -r requirements.txt`, lalu `.venv/bin/python -c "from ultralytics.utils.downloads import attempt_download_asset as a; print(a('yolo26n-reid.onnx'))"`. Expected: tercetak path file yang ada.
 - [ ] **Step 3: Tulis tes yang gagal.** Gambar sintetis dibuat dengan NumPy: orang = persegi panjang dengan bagian atas merah (BGR 0,0,200) dan bawah hitam (20,20,20) di latar abu-abu.
   - `ColorTest.test_names_red_shirt_black_pants`: `sig.upper_name == "merah"`, `sig.lower_name == "hitam"`.
@@ -114,35 +115,63 @@
 
 ---
 
-### Task 3: Memori Target (`target_memory.py`)
+### Task 3: Galeri Orang dan nomor tetap (`person_gallery.py`)
 
 **Files:**
-- Create: `ai_laptop/perisai_ai/target_memory.py`
-- Test: `ai_laptop/tests/test_target_memory.py`
+- Create: `ai_laptop/perisai_ai/person_gallery.py`
+- Test: `ai_laptop/tests/test_person_gallery.py`
 
 **Interfaces:**
 - Consumes: `Appearance`, `ColorSignature`, dan `color_similarity` (Task 1). `Track` dan `Box` (`tracker.py`).
 - Produces:
   - `good_sample(track: Track, others: list[Track]) -> bool`, dengan aturan dari Global Constraints.
-  - `class TargetMemory`, dengan `__init__(self, max_samples=20, sample_period_s=0.5, w_reid=0.7, w_color=0.3)`. Atribut dan metodenya:
+  - `class PersonMemory`, dengan `__init__(self, max_samples=20, sample_period_s=0.5, w_reid=0.7, w_color=0.3)`. Atribut dan metodenya:
     - `add(self, appearance: Appearance, now: float) -> bool`: False kalau belum lewat `sample_period_s` sejak sampel terakhir. Sampel tertua dibuang kalau galeri penuh.
+    - `merge(self, other: PersonMemory) -> None`: sampel `other` ditambahkan, lalu dipangkas ke `max_samples` (yang terbaru dipertahankan).
     - `score(self, appearance: Appearance) -> float | None`:
       - ReID = kosinus terbaik terhadap galeri (dijepit 0..1). Warna = `color_similarity` terhadap rata-rata 5 sidik warna terakhir.
       - Kalau hanya salah satu tersedia, pakai yang ada saja (bobot penuh). Kalau keduanya tidak ada, hasilnya None.
     - `describe(self) -> str | None` menghasilkan `"baju {upper_name}, celana {lower_name}"`, memakai nama yang paling sering muncul di galeri.
-    - `size: int`
+    - `size: int`, `last_seen: float`
+  - `@dataclass(frozen=True) class GalleryConfig`, dengan bawaan `strong=0.75`, `margin=0.15`, `confirm_frames=3`, `pending_max_s=1.0`, `max_people=50`, `forget_after_s=600.0`, `swap_threshold=0.5`, `swap_checks=3`, `check_period_s=0.5`.
+  - `class PersonGallery`, dengan `__init__(self, config: GalleryConfig | None = None)`:
+    - `update(self, tracks: list[Track], appearances: dict[int, Appearance], now: float) -> None`. `tracks` memakai ID BoT-SORT, dan `appearances` dikunci dengan ID yang sama. Urutannya: lupakan orang yang kedaluwarsa, putuskan kotak *belum dikenal*, tambah sampel bagus, lalu jalankan penjaga tukar-orang.
+    - `wanted_ids(self, tracks: list[Track], now: float) -> set[int]`: semua kotak *belum dikenal*, ditambah kotak bernomor yang sudah waktunya diambil sampel atau dicek.
+    - `number_of(self, track_id: int) -> int | None` (None = *belum dikenal*)
+    - `label_of(self, track_id: int) -> int`: nomor tetap, atau `-track_id` kalau *belum dikenal*.
+    - `track_of(self, label: int) -> int | None`: kebalikannya, hanya untuk kotak yang sedang terlihat.
+    - `label(self, tracks: list[Track]) -> list[Track]`: salinan track dengan `id = label_of(id)`.
+    - `memory(self, number: int) -> PersonMemory | None`
+    - `new_number(self, track_id: int, now: float) -> int`: kotak *belum dikenal* langsung diberi nomor baru (dipakai saat operator mengetuknya).
+    - `assign(self, track_id: int, number: int, now: float) -> None`: kotak mengambil `number`. Kalau kotak itu punya nomor lain, memorinya digabung ke `number` dan nomor lamanya dipensiunkan. Kalau `number` sedang dipakai kotak lain, kotak lain itu kembali *belum dikenal*.
+    - `forget_tracks(self) -> None`: pemetaan ID BoT-SORT dikosongkan (setelah `tracker.reset()`), tapi memori dan nomor orang tetap.
+    - `size: int` (jumlah orang yang diingat)
+- Aturan keputusan untuk kotak *belum dikenal* (dari spec §5.1a):
+  - Calon = orang di galeri yang **tidak** sedang terlihat di kotak lain.
+  - Kalau tidak ada calon → nomor baru saat itu juga.
+  - Kalau ada calon: nomor lama dipakai kalau skor terbaik ≥ `strong`, selisih dengan calon kedua ≥ `margin`, dan calon yang sama menang `confirm_frames` frame berturut-turut. Kalau sampai `pending_max_s` belum terpenuhi → nomor baru.
 
-- [ ] **Step 1: Tulis tes yang gagal.**
+- [ ] **Step 1: Tulis tes yang gagal.** Pakai `Appearance` palsu: vektor satuan, warna None. Track dibuat dengan helper.
   - `test_good_sample_rules`: conf 0,5 → False. Tinggi 0,07 → False. IoU 0,2 dengan orang lain → False. `left=0.005` → False. Kotak yang wajar → True.
   - `test_sample_rate_limited`: `add` pada t=0 → True, t=0,2 → False, t=0,6 → True.
-  - `test_gallery_capped`: 25 kali `add` berjarak 1 dtk → `size == 20`.
-  - `test_score_prefers_same_person`: vektor acak v ditambah derau kecil → skor > 0,8. Vektor ortogonal → skor < 0,4 (warna dibuat sama-sama None).
+  - `test_memory_capped`: 25 kali `add` berjarak 1 dtk → `size == 20`.
+  - `test_score_prefers_same_person`: vektor acak v ditambah derau kecil → skor > 0,8. Vektor ortogonal → skor < 0,4.
   - `test_score_color_only_when_no_embedding`: embedding None → skor = `color_similarity`.
   - `test_score_none_when_nothing_comparable`: memori kosong → None.
   - `test_describe_uses_most_common_names`.
-- [ ] **Step 2: Jalankan dan pastikan gagal.** Run: `.venv/bin/python -m unittest tests.test_target_memory -v`. Expected: FAIL.
-- [ ] **Step 3: Implementasikan `target_memory.py`.**
-- [ ] **Step 4: Jalankan lagi.** Run: `.venv/bin/python -m unittest tests.test_target_memory -v`. Expected: PASS.
+  - `test_first_person_gets_number_immediately`: galeri kosong, satu track → `number_of == 1` pada frame pertama.
+  - `test_returning_person_gets_old_number`: A mendapat #1, lalu hilang. A kembali sebagai track 5 dengan vektor sama. Frame 1–2 → `label_of(5) == -5`. Frame 3 → `number_of(5) == 1`.
+  - `test_unsure_gets_new_number`: A (#1) dan B (#2) sudah hilang, dengan vektor yang mirip (selisih skor < 0,15). Track baru mirip A → setelah 1,0 dtk mendapat #3, bukan 1 atau 2.
+  - `test_one_number_one_box`: A terlihat sebagai #1. Track baru dengan vektor identik → tidak pernah mendapat #1, dan akhirnya mendapat nomor baru.
+  - `test_tracked_id_keeps_number`: ID BoT-SORT yang sama tetap bernomor sama tanpa dinilai ulang.
+  - `test_swap_guard_unassigns`: track bernomor #1 berganti vektor ortogonal selama 3 pengecekan (berjarak 0,5 dtk) → *belum dikenal*, lalu mendapat nomor baru.
+  - `test_forget_after_10_minutes`: orang yang tak terlihat 601 dtk dilupakan (`size` turun). Kalau kembali → nomor baru, nomor lama tidak dipakai lagi.
+  - `test_max_people_drops_oldest`: 51 orang → `size == 50`, yang paling lama tak terlihat dibuang.
+  - `test_forget_tracks_keeps_memories`: setelah `forget_tracks()`, `size` tetap. Orang yang sama dengan ID BoT-SORT baru mendapat nomornya lagi.
+  - `test_assign_merges_and_retires_old_number`: track #4 di-`assign` ke #1 → `number_of == 1`, `memory(4) is None`, dan `memory(1).size` bertambah.
+- [ ] **Step 2: Jalankan dan pastikan gagal.** Run: `.venv/bin/python -m unittest tests.test_person_gallery -v`. Expected: FAIL.
+- [ ] **Step 3: Implementasikan `person_gallery.py`.**
+- [ ] **Step 4: Jalankan lagi.** Run: `.venv/bin/python -m unittest tests.test_person_gallery -v`. Expected: PASS.
 
 ---
 
@@ -155,7 +184,7 @@
 - Test: `ai_laptop/tests/test_hunter.py`
 
 **Interfaces:**
-- Consumes: `TargetMemory`, `good_sample` (Task 3), `Appearance` (Task 1), `follow_command`, `pick_target`, `FollowConfig` (`follow.py`), dan `Track` (`tracker.py`).
+- Consumes: `PersonGallery`, `PersonMemory`, `good_sample` (Task 3), `Appearance` (Task 1), `follow_command`, `pick_target`, `FollowConfig` (`follow.py`), dan `Track` (`tracker.py`).
 - Produces:
   - `@dataclass(frozen=True) class HunterConfig`, dengan field dan nilai bawaan sesuai Global Constraints:
     - `strong=0.75`, `weak=0.55`, `margin=0.15`, `confirm_frames=3`
@@ -165,13 +194,14 @@
   - `@dataclass(frozen=True) class HunterDecision: state: str; yaw: float; forward: float; search_left_s: float | None`
   - `class Hunter`
     - Konstanta keadaan: `NONE="none"`, `TRACKING="tracking"`, `SEARCH="search"`, `CANDIDATE="candidate"`, `LOST="lost"`, `STALE="stale"`.
-    - `__init__(self, follow: FollowConfig | None = None, config: HunterConfig | None = None)`
-    - Atribut baca: `follow: FollowConfig`, `tracks: list[Track]`, `locked_id: int | None` (ID terakhir target, tetap terisi selama CARI/KANDIDAT/HILANG), `candidate_id: int | None`, `matches: dict[int, float]`, `memory: TargetMemory | None`
+    - `__init__(self, gallery: PersonGallery, follow: FollowConfig | None = None, config: HunterConfig | None = None)`
+    - Atribut baca: `follow: FollowConfig`, `tracks: list[Track]`, `locked_id: int | None` (**nomor tetap** target, tetap terisi selama CARI/KANDIDAT/HILANG), `candidate_id: int | None`, `matches: dict[int, float]`, `memory: PersonMemory | None` (= `gallery.memory(locked_id)` selama terkunci)
+    - Semua ID di `Hunter` adalah **label** dari `PersonGallery.label` (nomor tetap, atau negatif untuk kotak *belum dikenal*).
     - `wanted_ids(self, now: float) -> set[int]`: ID terkunci kalau sudah waktunya cek atau ambil sampel. Semua track yang terlihat kalau sedang CARI, KANDIDAT, atau HILANG.
     - `on_frame(self, tracks: list[Track], appearances: dict[int, Appearance], now: float) -> None`
-    - `lock(self, track_id: int | None, x: float | None, y: float | None, now: float) -> bool`. Kalau yang diketuk adalah `candidate_id`, memori dipertahankan (konfirmasi) dan keadaan kembali IKUTI. Selain itu dibuat memori baru.
+    - `lock(self, track_id: int | None, x: float | None, y: float | None, now: float) -> bool`. Kotak *belum dikenal* yang diketuk diberi nomor dulu lewat `gallery.new_number`. Kalau yang diketuk adalah `candidate_id`, kotak itu mengambil nomor target lewat `gallery.assign` (konfirmasi), dan keadaan kembali IKUTI. Selain itu kunci pindah ke nomor orang yang diketuk, dan memori kedua orang tidak dicampur.
     - `lock_at(self, x: float, y: float, now: float) -> bool`
-    - `unlock(self) -> None`: reset penuh.
+    - `unlock(self) -> None`: kunci dilepas dan keadaan direset. Memori orang di galeri tidak dihapus.
     - `reacquired(self, now: float) -> bool`: True selama `reacquired_show_s` setelah kunci ulang otomatis.
     - `target_description(self) -> str | None`
     - `decide(self, now: float, video_age_s: float | None) -> HunterDecision`
@@ -185,23 +215,25 @@
     6. IKUTI → `follow_command`.
   - `search_left_s` = 20 − (waktu sejak target terakhir terlihat), diisi saat CARI dan KANDIDAT.
   - Sisi keluar ditentukan dari kotak terakhir target: `left < edge` → kiri (yaw negatif), `right > 1 − edge` → kanan (yaw positif), selain itu tidak berputar.
-  - Kunci ulang otomatis hanya dari CARI atau KANDIDAT, tidak pernah dari HILANG. Syaratnya: skor terbaik ≥ `strong`, selisih dengan skor kedua ≥ `margin`, dan ID yang sama menang `confirm_frames` frame berturut-turut. Kalau terpenuhi, `locked_id` diganti ke ID baru, keadaan menjadi IKUTI, dan `reacquired` menyala.
-  - Kalau ID target yang sama muncul lagi (BoT-SORT menyambung track-nya), keadaan langsung kembali ke IKUTI.
+  - Kunci ulang otomatis hanya dari CARI atau KANDIDAT, tidak pernah dari HILANG. Syaratnya: skor terbaik ≥ `strong`, selisih dengan skor kedua ≥ `margin`, dan ID yang sama menang `confirm_frames` frame berturut-turut. Penilaian mencakup kotak *belum dikenal* dan kotak yang sudah bernomor lain. Kalau terpenuhi, kotak pemenang mengambil nomor target lewat `gallery.assign`, `locked_id` tidak berubah, keadaan menjadi IKUTI, dan `reacquired` menyala.
+  - Kalau kotak bernomor target muncul lagi (BoT-SORT menyambung track-nya, atau Galeri Orang mengenalinya), keadaan langsung kembali ke IKUTI dari CARI atau KANDIDAT. Dari HILANG, kotak itu menjadi kandidat, bukan kunci ulang.
+  - `reacquired` hanya menyala kalau target kembali lewat ID BoT-SORT yang berbeda (dikenali ulang), tidak kalau BoT-SORT menyambung track yang sama.
 
 - [ ] **Step 1: Tulis tes yang gagal.** Pakai `Appearance` palsu: vektor satuan, warna None. Track dibuat dengan helper.
   - `test_lock_then_tracking_follows`: setelah kunci dan frame dengan target di cx=0,8, `decide(...).state == "tracking"` dan `yaw > 0`.
   - `test_unseen_goes_search_then_lost_after_20s`: target hilang. Pada t+0,5 → `search`. Pada t+21 → `lost`, dengan yaw 0.
   - `test_search_turns_toward_exit_side`: kotak terakhir `right=0.99`, lalu hilang. Pada t+0,5 → yaw == +0,5·max_yaw. Pada t+2,6 → yaw == 0.
   - `test_no_turn_when_lost_in_middle`: kotak terakhir di tengah → saat CARI, yaw == 0.
-  - `test_auto_relock_needs_three_frames_and_margin`: orang baru id=12 dengan vektor yang sama dengan target. Pada frame 1–2 tetap `search`. Pada frame 3 → `tracking`, `locked_id == 12`, `reacquired(now) is True`.
+  - `test_auto_relock_needs_three_frames_and_margin`: target #1 hilang, lalu orang yang sudah bernomor #7 ternyata bervektor sama dengan target. Pada frame 1–2 tetap `search`. Pada frame 3 → `tracking`, `locked_id == 1`, kotak itu kini berlabel 1, dan `reacquired(now) is True`.
   - `test_two_similar_people_become_candidate_not_relock`: dua orang dengan skor 0,9 dan 0,85 (margin < 0,15) → `candidate`, `candidate_id` = yang 0,9, dan `locked_id` tidak berubah.
   - `test_confirm_candidate_by_tap_keeps_memory`: dalam keadaan `candidate`, `lock(candidate_id, ...)` → `tracking`. `memory.size` sama dengan sebelumnya.
-  - `test_tap_other_person_starts_new_memory`: dalam keadaan `search`, ketuk orang lain → memori baru dengan `size` ≤ 1.
-  - `test_no_auto_relock_after_lost`: setelah `lost`, orang yang identik muncul 5 frame → keadaan tetap `lost`, dan `candidate_id` terisi.
+  - `test_tap_other_person_locks_that_number`: dalam keadaan `search`, ketuk orang #5 → `locked_id == 5`. Memori #1 tetap ada di galeri dan tidak bercampur dengan memori #5.
+  - `test_tap_pending_box_gets_number_and_locks`: ketuk kotak berlabel negatif → kotak itu mendapat nomor baru dan `locked_id` = nomor itu.
+  - `test_no_auto_relock_after_lost`: setelah `lost`, orang yang identik muncul 5 frame (galeri memberinya nomor target) → keadaan tetap `lost`, dan `candidate_id` = nomor target.
   - `test_swap_guard_moves_to_search`: ID terkunci tetap terlihat, tapi appearance-nya berganti vektor ortogonal selama 3 pengecekan (berjarak 0,5 dtk) → `search`.
-  - `test_unlock_clears_memory_no_relock`: kunci, lalu `unlock()`. Orang identik muncul → `none`, dan `memory is None`.
+  - `test_unlock_clears_memory_no_relock`: kunci, lalu `unlock()`. Orang identik muncul → `none`, `hunter.memory is None`, dan orang itu tetap memakai nomornya di galeri.
   - `test_stale_video_overrides_search`: dalam keadaan `search` dengan sisi keluar kanan, `decide(now, video_age_s=5.0)` → `stale`, yaw 0.
-  - `test_same_id_returns_immediately`: target hilang 0,5 dtk (CARI), lalu ID yang sama muncul → `tracking`.
+  - `test_same_id_returns_immediately`: target hilang 0,5 dtk (CARI), lalu ID BoT-SORT yang sama muncul → `tracking`, dan `reacquired(now) is False`.
   - Tes `FollowBrain` lama yang masih relevan (kunci lewat titik, `pick_target`) dipindahkan dan disesuaikan.
 - [ ] **Step 2: Jalankan dan pastikan gagal.** Run: `.venv/bin/python -m unittest tests.test_hunter -v`. Expected: FAIL.
 - [ ] **Step 3: Implementasikan `hunter.py`, lalu hapus `FollowBrain`.**
@@ -219,11 +251,12 @@
 - Test: `ai_laptop/tests/test_protocol.py`
 
 **Interfaces:**
-- Consumes: `YoloPersonTracker` (Task 2), `ReidEncoder`, `color_signature`, dan `Appearance` (Task 1), serta `Hunter` dan `HunterDecision` (Task 4).
+- Consumes: `YoloPersonTracker` (Task 2), `ReidEncoder`, `color_signature`, dan `Appearance` (Task 1), `PersonGallery` (Task 3), serta `Hunter` dan `HunterDecision` (Task 4).
 - Produces (format kabel yang dipakai Task 6):
   - `PROTOCOL = 2`
   - `cmd_message(seq: int, decision: HunterDecision) -> str` menghasilkan `{"type":"cmd","seq","yaw","forward","state"}`, ditambah `"searchLeft": <dtk, 1 desimal>` kalau tidak None.
   - `tracks_message(seq, tracks, locked_id, fps, matches: dict[int, float] | None = None, candidate_id: int | None = None, target: dict | None = None) -> str`
+    - `"id"` setiap kotak adalah label dari `PersonGallery.label`. Kotak berlabel negatif diberi `"pending": true`.
     - Setiap kotak diberi `"match"` (3 desimal) kalau ID-nya ada di `matches`.
     - `"candidate": candidate_id` selalu dikirim (boleh null).
     - `"target": {"colors": str | null, "reacquired": bool}` dikirim kalau `target` tidak None.
@@ -233,22 +266,25 @@
     - `--reid-model` (bawaan `yolo26n-reid.onnx`)
     - `--video BERKAS`: diputar dengan fps aslinya dan mengabaikan pesan `video` dari aplikasi, sama seperti `--rtsp`. Di akhir berkas, video dianggap basi.
   - `LatestFrameReader`: kalau sumbernya berkas lokal, tunggu `1/fps` antar-frame (`CAP_PROP_FPS`, cadangan 15).
-- Pesan `_connected` / `_disconnected` dari aplikasi memanggil `hunter.unlock()` dan `tracker.reset()` (menggantikan `brain.unlock()`). Pesan `lock` dan `unlock` diteruskan ke `hunter.lock` / `hunter.unlock`.
+- Pesan `_connected` / `_disconnected` dari aplikasi memanggil `hunter.unlock()`, `tracker.reset()`, dan `gallery.forget_tracks()` (menggantikan `brain.unlock()`). Pesan `lock` dan `unlock` diteruskan ke `hunter.lock` / `hunter.unlock`.
 - Alur per frame baru di `pilot_ai.py`:
-  1. `tracks = tracker.update(frame, now)`
-  2. `ids = hunter.wanted_ids(now)`
+  1. `tracks = tracker.update(frame, now)` (ID BoT-SORT)
+  2. `ids = gallery.wanted_ids(tracks, now)`, ditambah ID BoT-SORT dari `hunter.wanted_ids(now)` (diterjemahkan dengan `gallery.track_of`).
   3. `appearances` dihitung hanya untuk ID tersebut: `encoder.embed` sekali untuk semua kotaknya, ditambah `color_signature`.
-  4. `hunter.on_frame(...)`
-  5. `tracks_message(...)` dengan `hunter.matches`, `hunter.candidate_id`, dan `{"colors": hunter.target_description(), "reacquired": hunter.reacquired(now)}`.
+  4. `gallery.update(tracks, appearances, now)`
+  5. `hunter.on_frame(gallery.label(tracks), <appearances dengan kunci label_of>, now)`
+  6. `tracks_message(...)` dengan track berlabel, `hunter.matches`, `hunter.candidate_id`, dan `{"colors": hunter.target_description(), "reacquired": hunter.reacquired(now)}`.
 - Saat mulai: `ReidUnavailable` → cetak `[ai] model pengenal orang tidak bisa dimuat: <alasan>. Jalankan sekali dengan internet (lihat docs/menjalankan.html).`, lalu keluar dengan kode 2 **sebelum** menyambung ke aplikasi.
 - Jendela laptop:
   - Kotak kandidat digambar putus-putus (segmen garis) dengan label `mirip 72%?`.
+  - Kotak *belum dikenal* berlabel `#?`.
   - Baris status menampilkan keadaan dan sisa detik CARI.
-- Baris Terminal ditambah `cari=<dtk|->` dan `cocok=<skor target|->`.
+- Baris Terminal ditambah `cari=<dtk|->`, `cocok=<skor target|->`, dan `ingat=<gallery.size>`.
 
 - [ ] **Step 1: Tulis tes yang gagal** di `test_protocol.py`:
   - `test_hello_protocol_2`
   - `test_cmd_includes_search_left_only_when_set`
+  - `test_pending_box_has_flag`: kotak berlabel -9 → `"id": -9, "pending": true`. Kotak bernomor tidak punya field `pending`.
   - `test_tracks_include_match_candidate_target`: `match` ada di kotak dengan ID di `matches`, `candidate` null kalau tidak ada, dan `target.colors` serta `target.reacquired` sesuai.
 - [ ] **Step 2: Jalankan dan pastikan gagal.** Run: `.venv/bin/python -m unittest tests.test_protocol -v`. Expected: FAIL.
 - [ ] **Step 3: Implementasikan protokol, `link.py`, `video.py`, dan `pilot_ai.py`** sesuai Interfaces.
@@ -256,7 +292,7 @@
 - [ ] **Step 5: Ukur kecepatan.**
   - Rekam 20 dtk siaran RTSP dari emulator (mode SIMULASI) ke berkas di folder scratchpad dengan `ffmpeg -rtsp_transport tcp -i <url> -t 20 -c copy`.
   - Run: `.venv/bin/python pilot_ai.py --app 127.0.0.1 --ws-port 18765 --video <berkas> --token <token> --no-window`.
-  - Expected: baris status `deteksi=` ≥ 10 fps saat ada 3 orang dan sedang CARI.
+  - Expected: baris status `deteksi=` ≥ 10 fps saat ada 3 orang, sedang CARI, dan ada kotak *belum dikenal*.
   - Kalau < 10, turunkan frekuensi `embed` untuk ID terkunci (sudah dibatasi 2/dtk) atau pakai `--imgsz 480`. Catat hasilnya.
   - Hapus berkas rekaman setelah selesai.
 
@@ -279,7 +315,7 @@
   - `AiMessage.Command` bertambah `val searchLeftS: Float? = null`.
   - `AiMessage.Tracks` bertambah `val candidateId: Int? = null` dan `val target: RemoteTargetInfo? = null`.
   - `data class RemoteTargetInfo(val colors: String?, val reacquired: Boolean)`
-  - `RemoteBox` bertambah `val match: Float? = null`. `TrackedObject` bertambah `val match: Float? = null`.
+  - `RemoteBox` bertambah `val match: Float? = null` dan `val pending: Boolean = false`. `TrackedObject` bertambah `val match: Float? = null` dan `val pending: Boolean = false`.
   - `RemoteLink.reject(code: Int, reason: String)`. `RemoteControlServer.CLOSE_PROTOCOL = 4426`.
   - `RemoteLinkStats` bertambah `val protocolMismatch: Int? = null`, yaitu versi AI yang ditolak.
   - `PilotStatus` bertambah `SEARCHING` dan `CANDIDATE`. `TARGET_LOST` kini berarti HILANG.
@@ -297,6 +333,7 @@
 - [ ] **Step 1: Tulis tes yang gagal.**
   - `RemoteProtocolTest`:
     - `parses_v2_tracks_with_match_candidate_target`
+    - `parses_pending_box`: `"id": -9, "pending": true` → `RemoteBox(id = -9, pending = true)`.
     - `parses_search_and_candidate_states`
     - `hello_announces_protocol_2`
   - `RemotePilotTest`:
@@ -329,7 +366,7 @@
     - `CANDIDATE` → `"KANDIDAT?"`, Warning.
     - `FOLLOWING` dengan `now - reacquiredAtMs < 2000` → `"DITEMUKAN LAGI"`, Success.
   - Di bawah status: `"Ciri: ${targetDescription}"` kalau tidak null.
-  - Overlay video: kotak dengan `id == candidateId` digambar putus-putus berwarna Warning dengan label `"mirip ${(match * 100).toInt()}%?"`. Kotak lain tetap berlabel `#id conf%`.
+  - Overlay video: kotak dengan `id == candidateId` digambar putus-putus berwarna Warning dengan label `"mirip ${(match * 100).toInt()}%?"`. Kotak `pending` berlabel `#?`. Kotak lain tetap berlabel `#id conf%`.
   - Notifikasi ViewModel:
     - Saat `reacquiredAtMs` berubah: `"Target ditemukan lagi (cocok ${pct}%)"`.
     - Saat `protocolMismatch` terisi: `"AI laptop versi lama (protokol ${n}). Perbarui program AI di laptop."`
@@ -350,6 +387,7 @@
     - kembali `tracking`, notifikasi "Target ditemukan lagi"
   - Kalau tidak ditemukan dalam 20 dtk: `TARGET HILANG`, follow mati.
   - Dua orang berpapasan → kunci tetap pada orang yang sama (cek warna di baris "Ciri:").
+  - Orang yang bukan target keluar layar lalu kembali → nomornya sama (bandingkan screenshot sebelum dan sesudah).
   - Dua orang berbaju sama → `KANDIDAT?`. Mengetuk kandidat → `MENGIKUTI`.
   - Ambil screenshot sebagai bukti.
 
@@ -358,9 +396,9 @@
 ### Task 8: Dokumentasi, APK, dan titik uji pemilik
 
 **Files:**
-- Modify: `docs/perhitungan-ai.html` (bagian baru "Memori Target dan skor kecocokan", "Keadaan CARI / KANDIDAT / HILANG")
+- Modify: `docs/perhitungan-ai.html` (bagian baru "Nomor tetap (Galeri Orang)", "Memori Target dan skor kecocokan", "Keadaan CARI / KANDIDAT / HILANG")
 - Modify: `docs/alur.html` (pesan v2: `match`, `candidate`, `target`, `searchLeft`, keadaan baru, kode 4426)
-- Modify: `docs/menjalankan.html` (unduhan sekali, `--reid-model`, `--video`, arti `cari=`/`cocok=`, label baru di HP)
+- Modify: `docs/menjalankan.html` (unduhan sekali, `--reid-model`, `--video`, arti `cari=`/`cocok=`/`ingat=`, label `#?` dan label baru di HP)
 - Modify: `docs/model.html` (model kedua `yolo26n-reid`)
 - Modify: `ai_laptop/README.md` (protokol v2)
 
@@ -372,5 +410,6 @@
   2. Orang bersembunyi di balik orang lain.
   3. Dua orang berpapasan.
   4. Dua orang berbaju mirip.
+  5. Orang yang bukan target keluar layar lalu kembali.
 
-  Yang dilaporkan: berhasil dikenali ulang atau tidak, berapa kali salah orang, dan angka `cocok=` yang terlihat. **Berhenti di sini.** Rencana Tahap 2 ditulis setelah pemilik melaporkan hasilnya.
+  Yang dilaporkan: berhasil dikenali ulang atau tidak, berapa kali salah orang, berapa kali nomor orang berubah, dan angka `cocok=` yang terlihat. **Berhenti di sini.** Rencana Tahap 2 ditulis setelah pemilik melaporkan hasilnya.
