@@ -142,6 +142,8 @@ class PersonGallery:
         self._pending: dict[int, _Pending] = {}
         self._guards: dict[int, _Guard] = {}
         self._visible: list[Track] = []
+        # Nomor orang yang sedang dikunci: tidak pernah dilupakan galeri.
+        self.pinned: int | None = None
 
     # --- baca ---------------------------------------------------------------
 
@@ -196,10 +198,19 @@ class PersonGallery:
             memory.last_seen = now
             self._guard_and_sample(track, number, appearances.get(track.id), tracks, now)
 
-        # Lalu kotak belum dikenal.
-        for track in tracks:
-            if track.id not in self._number_of:
-                self._decide(track, appearances.get(track.id), tracks, now)
+        # Lalu kotak belum dikenal. Skor dihitung dulu untuk semua, supaya dua
+        # kotak yang sama-sama mirip satu orang tidak saling merebut nomornya.
+        unknown = [t for t in tracks if t.id not in self._number_of]
+        hidden = self._hidden_numbers(tracks)
+        scores: dict[int, dict[int, float]] = {}
+        for track in unknown:
+            appearance = appearances.get(track.id)
+            if appearance is not None:
+                scores[track.id] = {
+                    n: s for n in hidden if (s := self._people[n].score(appearance)) is not None
+                }
+        for track in unknown:
+            self._decide(track, appearances.get(track.id), scores, tracks, now)
 
     def new_number(self, track_id: int, now: float) -> int:
         number = self._next_number
@@ -260,21 +271,37 @@ class PersonGallery:
         if (score is None or score >= self.config.swap_threshold) and good_sample(track, tracks):
             memory.add(appearance, now)
 
-    def _decide(self, track: Track, appearance: Appearance | None, tracks: list[Track], now: float) -> None:
-        pending = self._pending.setdefault(track.id, _Pending(first_seen=now))
+    def _hidden_numbers(self, tracks: list[Track]) -> list[int]:
         shown = {self._number_of[t.id] for t in tracks if t.id in self._number_of}
-        candidates = [n for n in self._people if n not in shown]
+        return [n for n in self._people if n not in shown]
+
+    def _decide(
+        self,
+        track: Track,
+        appearance: Appearance | None,
+        scores: dict[int, dict[int, float]],
+        tracks: list[Track],
+        now: float,
+    ) -> None:
+        pending = self._pending.setdefault(track.id, _Pending(first_seen=now))
+        candidates = self._hidden_numbers(tracks)
         if not candidates:
             self._new_with_sample(track, appearance, tracks, now)
             return
         if appearance is not None:
-            scores = sorted(
-                ((s, n) for n in candidates if (s := self._people[n].score(appearance)) is not None),
-                reverse=True,
-            )
-            best = scores[0] if scores else None
-            second = scores[1][0] if len(scores) > 1 else 0.0
-            if best is not None and best[0] >= self.config.strong and best[0] - second >= self.config.margin:
+            mine = scores.get(track.id, {})
+            ranked = sorted(((mine[n], n) for n in candidates if n in mine), reverse=True)
+            best = ranked[0] if ranked else None
+            second = ranked[1][0] if len(ranked) > 1 else 0.0
+            rival = 0.0
+            if best is not None:
+                rival = max((s.get(best[1], 0.0) for tid, s in scores.items() if tid != track.id), default=0.0)
+            if (
+                best is not None
+                and best[0] >= self.config.strong
+                and best[0] - second >= self.config.margin
+                and best[0] - rival >= self.config.margin
+            ):
                 pending.streak = pending.streak + 1 if pending.streak_number == best[1] else 1
                 pending.streak_number = best[1]
             else:
@@ -295,13 +322,17 @@ class PersonGallery:
 
     def _forget_expired(self, now: float, visible_ids: set[int]) -> None:
         shown = {self._number_of[t] for t in visible_ids if t in self._number_of}
-        for number in [n for n, m in self._people.items() if n not in shown and now - m.last_seen > self.config.forget_after_s]:
+        for number in [
+            n
+            for n, m in self._people.items()
+            if n not in shown and n != self.pinned and now - m.last_seen > self.config.forget_after_s
+        ]:
             self._drop(number)
 
     def _trim(self, now: float) -> None:
         shown = {self._number_of[t.id] for t in self._visible if t.id in self._number_of}
         while len(self._people) > self.config.max_people:
-            hidden = [n for n in self._people if n not in shown]
+            hidden = [n for n in self._people if n not in shown and n != self.pinned]
             if not hidden:
                 return
             self._drop(min(hidden, key=lambda n: self._people[n].last_seen))

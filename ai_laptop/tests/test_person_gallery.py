@@ -119,6 +119,33 @@ class PersonGalleryTest(unittest.TestCase):
         g.update([trk(3)], {3: app(a)}, 3.1)
         self.assertEqual(g.number_of(3), 3)
 
+    def test_two_similar_boxes_do_not_take_same_number(self):
+        g = PersonGallery()
+        a = unit(0)
+        g.update([trk(1)], {1: app(a)}, 0.0)
+        g.update([], {}, 1.0)
+        x, y = blend(a, unit(1), 0.9), blend(a, unit(2), 0.85)
+        boxes = [trk(5, cx=0.25), trk(6, cx=0.75)]
+        for t in (2.0, 2.2, 2.4, 2.6, 2.8):
+            g.update(boxes, {5: app(x), 6: app(y)}, t)
+            self.assertNotIn(1, (g.number_of(5), g.number_of(6)))
+        g.update(boxes, {5: app(x), 6: app(y)}, 3.1)
+        self.assertEqual({g.number_of(5), g.number_of(6)}, {2, 3})
+
+    def test_pinned_number_never_forgotten(self):
+        g = PersonGallery(GalleryConfig(max_people=2))
+        g.update([trk(1)], {1: app(unit(0))}, 0.0)
+        g.pinned = 1
+        g.update([], {}, 700.0)
+        self.assertIsNotNone(g.memory(1))
+        for i, tid in enumerate((2, 3, 4)):
+            t = 701.0 + i * 3
+            g.update([trk(tid)], {tid: app(unit(tid))}, t)
+            g.update([trk(tid)], {tid: app(unit(tid))}, t + 1.1)
+            g.update([], {}, t + 1.2)
+        self.assertIsNotNone(g.memory(1))
+        self.assertEqual(g.size, 2)
+
     def test_one_number_one_box(self):
         g = PersonGallery()
         g.update([trk(1, cx=0.25)], {1: app(unit(0))}, 0.0)
