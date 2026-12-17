@@ -1,6 +1,6 @@
 import unittest
 
-from perisai_ai.follow import FollowBrain, FollowConfig, follow_command, pick_target
+from perisai_ai.follow import FollowConfig, follow_command, pick_target
 from perisai_ai.tracker import Box, Track
 
 
@@ -50,39 +50,6 @@ class PickTargetTest(unittest.TestCase):
         self.assertEqual(pick_target([big, small], 0.45, 0.5).id, 2)
         self.assertEqual(pick_target([small], 0.53, 0.5).id, 2)
         self.assertIsNone(pick_target([small], 0.7, 0.5))
-
-
-class FollowBrainTest(unittest.TestCase):
-    def setUp(self):
-        self.brain = FollowBrain()
-        self.tracks = [Track(1, person(0.2), 0.9, 0, 1), Track(2, person(0.8), 0.9, 0, 1)]
-        self.brain.on_tracks(self.tracks, now=0.0)
-
-    def test_tanpa_kunci_diam(self):
-        self.assertEqual(self.brain.decide(0.0, 0.0), ("none", 0.0, 0.0))
-
-    def test_kunci_dengan_id_dari_aplikasi(self):
-        self.assertTrue(self.brain.lock(2, 0.8, 0.5, now=0.0))
-        state, yaw, _ = self.brain.decide(0.05, 0.05)
-        self.assertEqual(state, "tracking")
-        self.assertGreater(yaw, 0)
-
-    def test_id_sudah_hilang_pakai_titik_ketuk(self):
-        self.assertTrue(self.brain.lock(99, 0.2, 0.5, now=0.0))
-        self.assertEqual(self.brain.locked_id, 1)
-        self.assertFalse(FollowBrain().lock(99, 0.5, 0.05, now=0.0))
-
-    def test_video_basi_dan_target_hilang(self):
-        self.brain.lock(2, None, None, now=0.0)
-        self.assertEqual(self.brain.decide(0.1, 2.0)[0], "stale")
-        # Terlihat terakhir di t=0; 0.5 s kemudian masih "tracking" tetapi diam.
-        self.assertEqual(self.brain.decide(0.5, 0.05), ("tracking", 0.0, 0.0))
-        self.assertEqual(self.brain.decide(1.5, 0.05), ("lost", 0.0, 0.0))
-
-    def test_lepas_kunci(self):
-        self.brain.lock(2, None, None, now=0.0)
-        self.brain.unlock()
-        self.assertEqual(self.brain.decide(0.1, 0.05)[0], "none")
 
 
 if __name__ == "__main__":

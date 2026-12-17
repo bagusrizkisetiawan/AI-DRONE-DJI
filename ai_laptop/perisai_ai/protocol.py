@@ -1,47 +1,76 @@
-"""Pesan WebSocket AI laptop ↔ aplikasi PERISAI PILOT (protokol versi 1).
+"""Pesan WebSocket AI laptop ↔ aplikasi PERISAI PILOT (protokol versi 2).
 
 Spesifikasi lengkap ada di README.md folder ini. Ringkasnya, tiap pesan satu
 frame teks JSON dengan field "type"; koordinat ternormalisasi 0..1.
+
+Versi 2: ``id`` kotak adalah nomor tetap dari Galeri Orang (negatif +
+``pending`` untuk kotak yang belum dikenal), ditambah ``match``,
+``candidate``, ``target``, dan ``searchLeft``. Aplikasi dan AI dengan versi
+berbeda tidak boleh tersambung.
 """
 
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
 from .tracker import Track
 
-PROTOCOL = 1
+if TYPE_CHECKING:
+    from .hunter import HunterDecision
+
+PROTOCOL = 2
+PROTOCOL_MISMATCH = (
+    "Ditolak aplikasi: versi protokol berbeda. Pastikan aplikasi dan program AI sama-sama versi terbaru."
+)
 
 
 def hello_message(name: str) -> str:
     return json.dumps({"type": "hello", "name": name, "protocol": PROTOCOL})
 
 
-def cmd_message(seq: int, yaw: float, forward: float, state: str) -> str:
-    return json.dumps(
-        {"type": "cmd", "seq": seq, "yaw": round(yaw, 2), "forward": round(forward, 3), "state": state},
-        allow_nan=False,
-    )
-
-
-def tracks_message(seq: int, tracks: list[Track], locked_id: int | None, fps: float | None) -> str:
+def cmd_message(seq: int, decision: HunterDecision) -> str:
     message = {
-        "type": "tracks",
+        "type": "cmd",
         "seq": seq,
-        "boxes": [
-            {
-                "id": t.id,
-                "x": round(t.box.left, 4),
-                "y": round(t.box.top, 4),
-                "w": round(t.box.width, 4),
-                "h": round(t.box.height, 4),
-                "conf": round(t.confidence, 3),
-            }
-            for t in tracks
-        ],
-        "locked": locked_id,
+        "yaw": round(decision.yaw, 2),
+        "forward": round(decision.forward, 3),
+        "state": decision.state,
     }
+    if decision.search_left_s is not None:
+        message["searchLeft"] = round(decision.search_left_s, 1)
+    return json.dumps(message, allow_nan=False)
+
+
+def tracks_message(
+    seq: int,
+    tracks: list[Track],
+    locked_id: int | None,
+    fps: float | None,
+    matches: dict[int, float] | None = None,
+    candidate_id: int | None = None,
+    target: dict | None = None,
+) -> str:
+    matches = matches or {}
+    boxes = []
+    for t in tracks:
+        box = {
+            "id": t.id,
+            "x": round(t.box.left, 4),
+            "y": round(t.box.top, 4),
+            "w": round(t.box.width, 4),
+            "h": round(t.box.height, 4),
+            "conf": round(t.confidence, 3),
+        }
+        if t.id < 0:
+            box["pending"] = True
+        if t.id in matches:
+            box["match"] = round(matches[t.id], 3)
+        boxes.append(box)
+    message = {"type": "tracks", "seq": seq, "boxes": boxes, "locked": locked_id, "candidate": candidate_id}
+    if target is not None:
+        message["target"] = {"colors": target.get("colors"), "reacquired": bool(target.get("reacquired"))}
     if fps is not None:
         message["fps"] = round(fps, 1)
     return json.dumps(message, allow_nan=False)

@@ -15,8 +15,11 @@ import time
 
 import websocket
 
+from .protocol import PROTOCOL_MISMATCH
+
 CLOSE_UNAUTHORIZED = 4401
 CLOSE_BUSY = 4409
+CLOSE_PROTOCOL = 4426
 
 
 class AppLink:
@@ -106,6 +109,9 @@ class AppLink:
                 code, reason = _close_info(data)
                 if code == CLOSE_UNAUTHORIZED:
                     self.fatal = f"Ditolak aplikasi: {reason or 'token salah'}. Cek token di panel AI LAPTOP."
+                    self.log(f"[app] {self.fatal}")
+                elif code == CLOSE_PROTOCOL:
+                    self.fatal = PROTOCOL_MISMATCH
                     self.log(f"[app] {self.fatal}")
                 elif code == CLOSE_BUSY:
                     self.log(f"[app] Ditolak aplikasi: {reason or 'sudah ada AI lain'}. Mencoba lagi…")

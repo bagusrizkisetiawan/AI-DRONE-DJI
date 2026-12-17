@@ -4,6 +4,9 @@ OpenCV menyangga frame; kalau AI lebih lambat dari video, frame lama menumpuk
 dan AI bereaksi pada keadaan beberapa detik lalu. Di sini satu thread terus
 membaca dan hanya frame terakhir yang disimpan, jadi AI selalu memproses
 gambar paling baru.
+
+Sumber juga boleh berkas video lokal (untuk uji tanpa drone): diputar sekali
+dengan laju aslinya, lalu berhenti sehingga video dianggap basi.
 """
 
 from __future__ import annotations
@@ -13,6 +16,8 @@ import threading
 import time
 
 import cv2
+
+FALLBACK_FPS = 15.0
 
 
 class LatestFrameReader:
@@ -28,8 +33,12 @@ class LatestFrameReader:
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        # Dibaca OpenCV saat membuka stream: RTSP lewat TCP/UDP, tanpa sangga tambahan.
-        os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = f"rtsp_transport;{self.transport}|fflags;nobuffer|flags;low_delay"
+        if os.path.isfile(self.url):
+            # Opsi RTSP di bawah (nobuffer/low_delay) membuang frame terakhir berkas.
+            os.environ.pop("OPENCV_FFMPEG_CAPTURE_OPTIONS", None)
+        else:
+            # Dibaca OpenCV saat membuka stream: RTSP lewat TCP/UDP, tanpa sangga tambahan.
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = f"rtsp_transport;{self.transport}|fflags;nobuffer|flags;low_delay"
         self._running = True
         self._thread = threading.Thread(target=self._run, name="rtsp-reader", daemon=True)
         self._thread.start()
@@ -43,6 +52,9 @@ class LatestFrameReader:
             return self._frame, self._frame_id, self._captured_at
 
     def _run(self) -> None:
+        if os.path.isfile(self.url):
+            self._play_file()
+            return
         reported_error = False
         while self._running:
             cap = cv2.VideoCapture(
@@ -71,3 +83,27 @@ class LatestFrameReader:
                     self._captured_at = time.monotonic()
             cap.release()
             time.sleep(1)
+
+    def _play_file(self) -> None:
+        cap = cv2.VideoCapture(self.url)
+        if not cap.isOpened():
+            self.log(f"[video] berkas tidak bisa dibuka: {self.url}")
+            return
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        if not 0 < fps <= 120:
+            fps = FALLBACK_FPS
+        period = 1.0 / fps
+        self.log(f"[video] memutar berkas {self.url} ({fps:.0f} fps)")
+        due = time.monotonic()
+        while self._running:
+            ok, frame = cap.read()
+            if not ok:
+                self.log("[video] berkas selesai; video dianggap basi")
+                break
+            with self._lock:
+                self._frame = frame
+                self._frame_id += 1
+                self._captured_at = time.monotonic()
+            due += period
+            time.sleep(max(0.0, due - time.monotonic()))
+        cap.release()

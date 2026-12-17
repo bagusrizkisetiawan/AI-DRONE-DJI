@@ -8,10 +8,22 @@ from __future__ import annotations
 
 import os
 
-from .detector import auto_device
 from .tracker import Box, Track
 
 DEFAULT_TRACKER_CFG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "botsort_perisai.yaml")
+
+
+def auto_device() -> str:
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            return "cuda:0"
+        if torch.backends.mps.is_available():
+            return "mps"
+    except Exception:  # noqa: BLE001
+        pass
+    return "cpu"
 
 
 def tracks_from_result(boxes_xyxyn: list, ids: list | None, confs: list, now: float) -> list[Track]:
