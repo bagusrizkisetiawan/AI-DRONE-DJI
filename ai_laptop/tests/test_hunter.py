@@ -143,6 +143,18 @@ class RelockTest(unittest.TestCase):
         self.assertGreater(w.hunter.reacquired_score, 0.9)
         self.assertFalse(w.hunter.reacquired(2.8))
 
+    def test_outgoing_matches_carry_reacquired_score(self):
+        from pilot_ai import outgoing_matches
+
+        w = World()
+        w.frame(0.0, (trk(1, cx=0.25), unit(0)))
+        w.hunter.lock(1, None, None, 0.0)
+        w.frame(0.1, (trk(1, cx=0.25), unit(0)), (trk(7, cx=0.75), unit(0)))
+        for t in (0.5, 0.6, 0.7):
+            w.frame(t, (trk(7, cx=0.75), unit(0)))
+        self.assertEqual(outgoing_matches(w.hunter, 0.8)[1], w.hunter.reacquired_score)
+        self.assertNotIn(1, outgoing_matches(w.hunter, 3.0))
+
     def test_two_similar_people_become_candidate_not_relock(self):
         w = locked_world()
         x, y = blend(unit(0), unit(1), 0.9), blend(unit(0), unit(2), 0.85)

@@ -87,14 +87,26 @@ fun DetectionOverlay(
         drawCrosshair()
 
         val lockedId = ai.lockedId
+        val candidateId = if (lockedId != null) ai.candidateId else null
         for (track in ai.tracks) {
             if (track.id == lockedId) continue
             val isPerson = track.label == LABEL_PERSON
+            if (track.id == candidateId) {
+                // Kandidat: kotak putus-putus kuning, operator mengetuk untuk mengonfirmasi.
+                val box = track.box
+                drawRect(
+                    color = PerisaiColors.Warning,
+                    topLeft = Offset(box.left * size.width, box.top * size.height),
+                    size = Size(box.width * size.width, box.height * size.height),
+                    style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
+                )
+                drawLabel(textMeasurer, boxLabel(track, candidateId), box, labelStyle.copy(color = Color(0xFF041F44)), PerisaiColors.Warning)
+                continue
+            }
             val color = if (isPerson) PerisaiColors.Primary else PerisaiColors.OnSurface.copy(alpha = 0.35f)
             drawBracketBox(track.box, color, strokeWidth = 1.5.dp.toPx())
             if (isPerson) {
-                val text = "#${track.id} ${(track.confidence * 100).toInt()}%"
-                drawLabel(textMeasurer, text, track.box, labelStyle.copy(color = Color(0xFF041F44)), color)
+                drawLabel(textMeasurer, boxLabel(track, candidateId), track.box, labelStyle.copy(color = Color(0xFF041F44)), color)
             }
         }
 

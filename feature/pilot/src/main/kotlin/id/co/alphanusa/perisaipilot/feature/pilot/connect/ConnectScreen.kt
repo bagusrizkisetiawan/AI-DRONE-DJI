@@ -171,7 +171,7 @@ fun ConnectScreen(
                 ModeCard(
                     icon = Icons.Filled.ViewInAr,
                     title = "SIMULASI",
-                    subtitle = "Drone virtual + tiga orang berjalan. Uji kunci target, AI follow, dan RTSP tanpa perangkat apa pun.",
+                    subtitle = "Drone virtual + empat orang (dua berpakaian sama, kadang berlari). Uji kunci target, AI follow, dan RTSP tanpa perangkat apa pun.",
                     accent = PerisaiColors.Warning,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) {

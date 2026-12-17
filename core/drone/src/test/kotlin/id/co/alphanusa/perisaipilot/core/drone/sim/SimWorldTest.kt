@@ -66,4 +66,24 @@ class SimWorldTest {
         val near = world.personBox(person)!!.height
         assertTrue(near > far)
     }
+
+    @Test
+    fun `some_people_run_fast`() {
+        val world = SimWorld(random = kotlin.random.Random(11))
+        var fastest = 0f
+        repeat(1_200) {
+            world.step(0.1f, StickCommand.HOVER)
+            fastest = maxOf(fastest, world.people.maxOf { it.speedMps })
+        }
+        assertTrue("tercepat=$fastest", fastest >= 3f)
+        assertTrue("tercepat=$fastest", fastest <= 5f)
+    }
+
+    @Test
+    fun `everyone_has_pants_and_two_people_dress_alike`() {
+        val people = SimWorld().people
+        val outfits = people.map { it.shirtColor to it.pantsColor }
+        assertTrue(outfits.size > outfits.toSet().size)
+        assertTrue(people.any { it.pantsColor != people.first().pantsColor })
+    }
 }

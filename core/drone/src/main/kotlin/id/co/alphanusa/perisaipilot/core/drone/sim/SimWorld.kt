@@ -14,7 +14,7 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 import kotlin.random.Random
 
-/** Orang virtual yang berjalan acak di lapangan simulasi. */
+/** Orang virtual yang berjalan (kadang berlari) acak di lapangan simulasi. */
 internal class SimPerson(
     val id: Int,
     var x: Float,
@@ -22,6 +22,7 @@ internal class SimPerson(
     var headingRad: Float,
     var speedMps: Float,
     val shirtColor: Int,
+    val pantsColor: Int,
     val heightM: Float,
 ) {
     var turnTimerS: Float = 0f
@@ -60,13 +61,15 @@ internal class SimWorld(
         private set
 
     val people: List<SimPerson> = List(PEOPLE) { index ->
+        val (shirt, pants) = OUTFITS[index % OUTFITS.size]
         SimPerson(
             id = index + 1,
             x = -4f + index * 4f,
             y = 1f + random.nextFloat() * 3f,
             headingRad = random.nextFloat() * TWO_PI,
             speedMps = 0.5f + random.nextFloat() * 0.6f,
-            shirtColor = SHIRT_COLORS[index % SHIRT_COLORS.size],
+            shirtColor = shirt,
+            pantsColor = pants,
             heightM = 1.6f + random.nextFloat() * 0.25f,
         )
     }
@@ -136,9 +139,16 @@ internal class SimWorld(
         for (person in people) {
             person.turnTimerS -= dt
             if (person.turnTimerS <= 0f) {
-                person.turnTimerS = 2f + random.nextFloat() * 4f
                 person.headingRad += (random.nextFloat() - 0.5f) * 1.6f
-                person.speedMps = if (random.nextFloat() < 0.15f) 0f else 0.4f + random.nextFloat() * 0.9f
+                val roll = random.nextFloat()
+                if (roll < RUN_CHANCE) {
+                    // Berlari sebentar: uji AI mengejar / mencari orang yang cepat keluar frame.
+                    person.speedMps = RUN_MIN_MPS + random.nextFloat() * (RUN_MAX_MPS - RUN_MIN_MPS)
+                    person.turnTimerS = 2f + random.nextFloat() * 2f
+                } else {
+                    person.speedMps = if (roll < RUN_CHANCE + STAND_CHANCE) 0f else 0.4f + random.nextFloat() * 0.9f
+                    person.turnTimerS = 2f + random.nextFloat() * 4f
+                }
             }
             person.x += sin(person.headingRad) * person.speedMps * dt
             person.y += cos(person.headingRad) * person.speedMps * dt
@@ -214,7 +224,12 @@ internal class SimWorld(
     }
 
     companion object {
-        const val PEOPLE = 3
+        /** Empat orang; orang #2 dan #4 berpakaian sama (uji KANDIDAT). */
+        const val PEOPLE = 4
+        const val RUN_CHANCE = 0.15f
+        const val STAND_CHANCE = 0.15f
+        const val RUN_MIN_MPS = 3f
+        const val RUN_MAX_MPS = 5f
         const val TAKEOFF_ALTITUDE = 2.5f
         const val CLIMB_RATE = 1.0f
         const val MAX_ALTITUDE = 30f
@@ -234,7 +249,14 @@ internal class SimWorld(
 
         private const val PI = Math.PI.toFloat()
         private const val TWO_PI = (Math.PI * 2).toFloat()
-        private val SHIRT_COLORS = intArrayOf(0xFFE53935.toInt(), 0xFF1E88E5.toInt(), 0xFFFDD835.toInt(), 0xFF43A047.toInt())
+
+        /** (baju, celana). Orang #2 dan #4 kembar. */
+        private val OUTFITS = arrayOf(
+            0xFFE53935.toInt() to 0xFF212121.toInt(), // baju merah, celana hitam
+            0xFF1E88E5.toInt() to 0xFF9E8A6A.toInt(), // baju biru, celana krem
+            0xFFFDD835.toInt() to 0xFF1A237E.toInt(), // baju kuning, celana biru tua
+            0xFF1E88E5.toInt() to 0xFF9E8A6A.toInt(), // kembar orang #2
+        )
 
         fun normalizeDeg(deg: Float): Float {
             var d = deg % 360f

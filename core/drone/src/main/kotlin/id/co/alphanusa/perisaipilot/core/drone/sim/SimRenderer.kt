@@ -86,7 +86,7 @@ internal class SimRenderer(private val world: SimWorld) {
             val shoulder = feet.v - total * 0.82f
             val headRadius = total * 0.075f
 
-            bodyPaint.color = Color.rgb(40, 44, 60) // celana
+            bodyPaint.color = person.pantsColor // celana
             rect.set(feet.u - halfWidth * 0.7f, hip, feet.u - halfWidth * 0.08f, feet.v)
             canvas.drawRoundRect(rect, halfWidth * 0.2f, halfWidth * 0.2f, bodyPaint)
             rect.set(feet.u + halfWidth * 0.08f, hip, feet.u + halfWidth * 0.7f, feet.v)

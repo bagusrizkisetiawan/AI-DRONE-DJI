@@ -40,6 +40,8 @@ import id.co.alphanusa.perisaipilot.core.rtsp.RtspConfig
 import id.co.alphanusa.perisaipilot.core.rtsp.RtspServerState
 import id.co.alphanusa.perisaipilot.core.vision.MlKitDetectionSource
 import id.co.alphanusa.perisaipilot.core.vision.NoDetections
+import id.co.alphanusa.perisaipilot.feature.pilot.components.aiNotice
+import id.co.alphanusa.perisaipilot.feature.pilot.components.protocolNotice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -208,11 +210,21 @@ class PilotViewModel @Inject constructor(
         viewModelScope.launch {
             remoteServer.connected.drop(1).collect { connected ->
                 if (_ui.value.detector != DetectorKind.REMOTE) return@collect
-                if (connected) {
-                    notify("AI laptop tersambung", isError = false)
-                } else {
-                    notify("AI laptop terputus — follow mati, drone hover", isError = true)
+                val mismatch = remote.stats.value.protocolMismatch
+                when {
+                    connected -> notify("AI laptop tersambung", isError = false)
+                    // Ditolak karena versi: alasan penolakan lebih berguna daripada "terputus".
+                    mismatch != null -> notify(protocolNotice(mismatch), isError = true)
+                    else -> notify("AI laptop terputus — follow mati, drone hover", isError = true)
                 }
+            }
+        }
+        // AI laptop menemukan target lagi / menyerah mencari.
+        viewModelScope.launch {
+            var previous = ai.value
+            ai.collect { next ->
+                aiNotice(previous, next)?.let { notify(it.text, it.isError) }
+                previous = next
             }
         }
     }

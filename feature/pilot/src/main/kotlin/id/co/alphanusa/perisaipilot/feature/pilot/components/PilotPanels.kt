@@ -65,7 +65,7 @@ fun AiPanel(
     onUnlock: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val (statusText, statusColor) = ai.status.presentation()
+    val (statusText, statusColor) = ai.statusPresentation(System.currentTimeMillis())
     TacticalCard(modifier = modifier, accentColor = statusColor) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle("AI ASSISTANT", icon = Icons.Filled.SmartToy)
@@ -80,6 +80,15 @@ fun AiPanel(
                 style = HudTextStyles.Label.copy(color = PerisaiColors.OnSurface.copy(alpha = 0.7f), fontSize = 9.sp),
             )
             HudStatusChip(statusText, statusColor)
+            ai.targetDescription?.let {
+                Text("Ciri: $it", style = HudTextStyles.Label.copy(color = PerisaiColors.OnSurface, fontSize = 9.sp))
+            }
+            if (ai.status == PilotStatus.CANDIDATE) {
+                Text(
+                    "Ada orang mirip target. Ketuk kotak \"mirip\" bila itu orangnya.",
+                    style = HudTextStyles.Label.copy(color = PerisaiColors.Warning, fontSize = 9.sp),
+                )
+            }
 
             val persons = ai.tracks.count { it.label == LABEL_PERSON }
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -165,6 +174,9 @@ fun RemotePanel(
                             HudDivider()
                             HudReadout("AI", state.client!!)
                         }
+                    }
+                    stats.protocolMismatch?.let {
+                        Text(protocolNotice(it), style = HudTextStyles.Label.copy(color = PerisaiColors.Danger, fontSize = 9.sp))
                     }
                     if (state.client == null) {
                         val command = state.urls.firstOrNull()?.let(::laptopCommand)

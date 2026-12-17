@@ -139,6 +139,14 @@ def draw(frame, hunter: Hunter, decision: HunterDecision, now: float, link_ok: b
     return frame
 
 
+def outgoing_matches(hunter: Hunter, now: float) -> dict[int, float]:
+    """Skor kemiripan per kotak untuk aplikasi; saat target baru ditemukan lagi, skornya ikut."""
+    matches = dict(hunter.matches)
+    if hunter.locked_id is not None and hunter.reacquired(now) and hunter.reacquired_score is not None:
+        matches[hunter.locked_id] = hunter.reacquired_score
+    return matches
+
+
 def appearances_for(frame, tracks: list[Track], ids: set[int], encoder: ReidEncoder) -> dict[int, Appearance]:
     """Ciri rupa + warna hanya untuk kotak yang diminta (satu panggilan ReID untuk semuanya)."""
     chosen = [t for t in tracks if t.id in ids]
@@ -253,7 +261,13 @@ def main() -> int:
                     target = {"colors": hunter.target_description(), "reacquired": hunter.reacquired(now)}
                 link.send(
                     tracks_message(
-                        seq, hunter.tracks, hunter.locked_id, det_meter.rate, hunter.matches, hunter.candidate_id, target
+                        seq,
+                        hunter.tracks,
+                        hunter.locked_id,
+                        det_meter.rate,
+                        outgoing_matches(hunter, now),
+                        hunter.candidate_id,
+                        target,
                     )
                 )
                 last_view = frame
